@@ -49,8 +49,12 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: ./gradlew :app:releaseApk --stacktrace
+      - name: Write the APK checksum
+        run: cd dist && sha256sum agentfold-*.apk > SHA256SUMS
       - name: Publish the APK on this version
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/agentfold-*.apk
+          files: |
+            dist/agentfold-*.apk
+            dist/SHA256SUMS
           fail_on_unmatched_files: true

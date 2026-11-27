@@ -199,7 +199,7 @@ class AppState(context: Context) {
             if (url == null) {
                 health = null
                 nextBridgeTry = System.currentTimeMillis() + 30_000
-                error = "The bridge on this phone did not start."
+                error = bridgeDownMessage()
                 return@launch
             }
             nextBridgeTry = 0L
@@ -213,6 +213,18 @@ class AppState(context: Context) {
             upsertHost(local)
             selectHost(local)
             error = null
+        }
+    }
+
+    private fun bridgeDownMessage(): String {
+        val installed = runCatching {
+            @Suppress("DEPRECATION")
+            appContext.packageManager.getPackageInfo("com.termux", 0)
+        }.isSuccess
+        return if (!installed) {
+            "Termux is not installed. Install it from F-Droid, not the Play Store."
+        } else {
+            "The bridge on this phone did not start. In Termux, set allow-external-apps and run agent login."
         }
     }
 

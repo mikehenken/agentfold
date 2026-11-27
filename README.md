@@ -11,7 +11,7 @@ Android app  →  agentfoldd (127.0.0.1:8787)  →  agent acp
 
 The app also probes port 8788, for phones where 8787 is already taken.
 
-The shots below are the public mock fixture: one chat titled “Release notes”, a two-line edit to `notes.md`, a permission prompt, files, a terminal, and a subagent. They are not a personal session.
+The shots below were taken on the Fold from one practice session titled “Release notes”: a two-line edit to `notes.md`, a permission prompt, files, a terminal, and a subagent. They are not a personal session.
 
 <p>
   <img src="docs/screenshots/fold.png" alt="Chat beside the Files changed panel" width="720">
@@ -25,9 +25,9 @@ The shots below are the public mock fixture: one chat titled “Release notes”
 | --- | --- | --- |
 | <img src="docs/screenshots/permission.png" alt="Permission prompt" width="220"> | <img src="docs/screenshots/files.png" alt="Markdown preview" width="220"> | <img src="docs/screenshots/terminal.png" alt="In-session terminal" width="220"> |
 
-| Settings | First run |
-| --- | --- |
-| <img src="docs/screenshots/settings.png" alt="Settings in practice mode" width="220"> | <img src="docs/screenshots/firstrun.png" alt="Bridge not running" width="220"> |
+| Settings |
+| --- |
+| <img src="docs/screenshots/settings.png" alt="Settings in practice mode" width="220"> |
 
 ## Start here
 

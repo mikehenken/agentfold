@@ -48,11 +48,11 @@ What we can ship:
 - a debug APK from CI, labeled debug, for people who already have a bridge
 - later, an F-Droid recipe that builds the APK only
 
-What we should make easier next:
+`scripts/install-host.sh` builds `agentfoldd` and runs `scripts/check-host.sh`. Neither prints the token. If the bridge does not come up, the app says whether Termux itself is missing.
 
-- one host script that builds `agentfoldd`, checks `agent` is logged in, and prints the listen address without printing the token
-- an in-app host test that distinguishes "port closed", "Termux missing", and "agent not logged in"
-- a bionic build of `agentfoldd` so proot is optional. The Cursor CLI may still need a glibc guest.
+What is still harder than it should be:
+
+- a bionic build of `agentfoldd`, so the proot guest is optional. The Cursor CLI may still need a glibc guest.
 
 ## Cross-device
 
@@ -63,9 +63,7 @@ What we should make easier next:
 
 ## Screenshots
 
-The public set is already in [docs/screenshots](screenshots/) and embedded in the README. It is the mock fixture: one session titled "Release notes", one edited file `notes.md` with a two-line change, one terminal tab, one subagent row, Files and Changes. Phone width, plus one wide shot of chat beside Files changed.
-
-Do not replace those files with a photograph of a real session. Transcripts contain private code. Recapture from `docs/screenshots/fixture.html` when the layout changes.
+The public set is in [docs/screenshots](screenshots/) and embedded in the README. Those PNGs are Fold captures of one practice session titled "Release notes". Do not replace them with a photograph of a real session.
 
 ## Docs to keep public
 
@@ -75,11 +73,16 @@ Do not replace those files with a photograph of a real session. Transcripts cont
 
 ## Features people will ask for
 
-Before calling it a release other people depend on:
+Already in this version:
 
-- export or delete a session from the UI
-- SSH host setup that does not require reading the source
-- a signed build and a checksum
+- export a session from the session menu
+- add an SSH host from Settings
+- a signed APK on the `v0.1.0` release
+
+Still missing:
+
+- delete a session from the UI (archive is in the session menu)
+- a checksum next to the APK. The next tag's workflow writes one.
 
 Later, not blockers for a public repo:
 
@@ -93,7 +96,6 @@ Later, not blockers for a public repo:
 Read [SECURITY.md](SECURITY.md). The open items are:
 
 - localhost callers skip the bearer token
-- health always claims the agent is signed in
 - file access is the host user's home, which is what a coding agent needs and more than a store sandbox would allow
 
-Do not "fix" those by hiding them. Document them, and keep the listen address on loopback.
+Health no longer pretends the agent is signed in. When `agent status` does not answer, Settings leaves the login line off. Do not "fix" the localhost trust by hiding it. Keep the listen address on loopback.
