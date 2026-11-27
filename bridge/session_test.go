@@ -155,6 +155,35 @@ func TestArchiveRoundTrip(t *testing.T) {
 	}
 }
 
+func TestDeleteSessionLeavesTheOther(t *testing.T) {
+	dir := t.TempDir()
+	s, err := OpenSessionStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keep := s.Create("local", "/tmp", "agent")
+	gone := s.Create("local", "/tmp", "agent")
+	if !s.Delete(gone.ID) {
+		t.Fatal("delete returned false")
+	}
+	if s.Get(gone.ID) != nil || s.Get(keep.ID) == nil {
+		t.Fatal("delete removed the wrong chat")
+	}
+	if _, err := os.Stat(filepath.Join(dir, gone.ID+".json")); !os.IsNotExist(err) {
+		t.Fatalf("session file still present: %v", err)
+	}
+	again, err := OpenSessionStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.Get(gone.ID) != nil || again.Get(keep.ID) == nil {
+		t.Fatal("delete did not survive reload")
+	}
+	if s.Delete(gone.ID) {
+		t.Fatal("second delete succeeded")
+	}
+}
+
 func TestSessionsReloadFromDisk(t *testing.T) {
 	dir := t.TempDir()
 	s, err := OpenSessionStore(dir)

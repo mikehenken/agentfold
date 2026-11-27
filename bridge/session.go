@@ -285,6 +285,22 @@ func (s *SessionStore) Heads() []SessionHead {
 	return out
 }
 
+func (s *SessionStore) Delete(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.byID[id] == nil {
+		return false
+	}
+	delete(s.byID, id)
+	delete(s.lastSave, id)
+	if s.dir != "" {
+		path := filepath.Join(s.dir, id+".json")
+		_ = os.Remove(path)
+		_ = os.Remove(path + ".tmp")
+	}
+	return true
+}
+
 func (s *SessionStore) SetArchived(id string, archived bool) *Session {
 	s.mu.Lock()
 	defer s.mu.Unlock()

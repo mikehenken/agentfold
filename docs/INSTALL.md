@@ -23,23 +23,24 @@ Inside the Ubuntu guest, install Go and the [Cursor CLI](https://cursor.com/docs
 
 ```bash
 agent login
-cd bridge
-go test ./...
-go build -o "$HOME/.local/bin/agentfoldd" .
+cd /path/to/agentfold
+scripts/install-host.sh
 ```
+
+`scripts/install-host.sh` runs the bridge tests and builds `agentfoldd` with cgo off, so the bridge binary is static and runs in Termux itself. `scripts/check-host.sh` then prints what is still missing. Neither script prints the token.
 
 Copy `scripts/agentfoldd-supervise.sh` to a durable path and point a Termux command at it. The sample listens on `127.0.0.1:8787`. If that port is already taken, change the script and the in-app host to the same port. The app probes `8788`, then `8787`.
 
 Termux must allow external apps to run commands (`allow-external-apps = true` in `~/.termux/termux.properties`), then restart Termux. The app sends `com.termux.RUN_COMMAND` to start the bridge. It cannot install Termux for you.
 
-`agentfoldd` is a glibc Linux binary. It does not run in Termux's own bionic environment. The proot guest is what runs it. Cursor's `agent` binary has the same constraint: use the build that matches the guest, not a random APK.
+A cgo-off `agentfoldd` does not need glibc, so the bridge can run in Termux without the Ubuntu guest. Cursor's `agent` binary still needs a glibc environment. Use the CLI build that matches that guest. Do not put Termux or `agent` inside the APK.
 
 ## Desktop or server
 
 ```bash
 cd bridge
 go test ./...
-go build -o agentfoldd .
+CGO_ENABLED=0 go build -o agentfoldd .
 ./agentfoldd -mock          # UI practice, no Cursor account
 ./agentfoldd                # real agent, after `agent login`
 ```

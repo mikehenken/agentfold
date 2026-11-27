@@ -110,6 +110,11 @@ class BridgeClient(
         parseSummary(postJson("/v1/sessions/$id/archive", JSONObject().put("archived", archived)))
     }
 
+    suspend fun deleteSession(id: String) = withContext(Dispatchers.IO) {
+        postJson("/v1/sessions/$id/delete", JSONObject())
+        Unit
+    }
+
     suspend fun summarize(id: String) = withContext(Dispatchers.IO) {
         postJson("/v1/sessions/$id/summarize", JSONObject())
         Unit

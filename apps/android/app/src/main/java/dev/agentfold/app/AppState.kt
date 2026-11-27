@@ -615,6 +615,24 @@ class AppState(context: Context) {
         }
     }
 
+    fun deleteSession(id: String) {
+        if (id.isEmpty()) return
+        scope.launch {
+            try {
+                client().deleteSession(id)
+                if (wantedId == id || currentSession?.id == id) {
+                    wantedId = null
+                    openJob?.cancel()
+                    followJobs[id]?.cancel()
+                    currentSession = null
+                }
+                refresh()
+            } catch (e: Exception) {
+                error = e.message
+            }
+        }
+    }
+
     fun setArchived(id: String, archived: Boolean) {
         if (id.isEmpty()) return
         scope.launch {

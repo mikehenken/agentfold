@@ -280,6 +280,8 @@ func (s *Server) sessionRoutes(w http.ResponseWriter, r *http.Request) {
 		s.fork(w, r, id)
 	case "archive":
 		s.archive(w, r, id)
+	case "delete":
+		s.deleteSession(w, r, id)
 	case "settings":
 		s.settings(w, r, id)
 	case "events":
@@ -836,6 +838,32 @@ func (s *Server) permission(w http.ResponseWriter, r *http.Request, id string) {
 	}
 	s.publish(id, map[string]any{"type": "permission_resolved", "requestId": body.RequestID, "outcome": body.Outcome})
 	writeJSON(w, map[string]string{"ok": "resolved"})
+}
+
+func (s *Server) deleteSession(w http.ResponseWriter, r *http.Request, id string) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method", 405)
+		return
+	}
+	s.mu.Lock()
+	live := s.live[id]
+	delete(s.live, id)
+	var stop context.CancelFunc
+	if live != nil {
+		stop = live.cancelPrompt
+	}
+	s.mu.Unlock()
+	if stop != nil {
+		stop()
+	}
+	if live != nil && live.proc != nil && live.acpID != "" {
+		_ = live.proc.Cancel(r.Context(), live.acpID)
+	}
+	if !s.Store.Delete(id) {
+		http.NotFound(w, r)
+		return
+	}
+	writeJSON(w, map[string]string{"ok": "deleted"})
 }
 
 func (s *Server) archive(w http.ResponseWriter, r *http.Request, id string) {

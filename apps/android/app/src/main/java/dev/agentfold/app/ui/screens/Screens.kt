@@ -38,12 +38,14 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.Difference
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -302,9 +304,9 @@ fun SessionSidebar(
                     onClick = { onOpen(s.id) },
                     onReview = { onOpenReview(s.id) },
                     onOpenChild = { childId -> state.openChild(childId, s.id) },
-                ) {
-                    state.setArchived(s.id, true)
-                }
+                    onArchive = { state.setArchived(s.id, true) },
+                    onDelete = { state.deleteSession(s.id) },
+                )
             }
             if (state.archivedSessions.isNotEmpty()) {
                 item(key = "archived-header") {
@@ -329,9 +331,9 @@ fun SessionSidebar(
                             onClick = { onOpen(s.id) },
                             onReview = { onOpenReview(s.id) },
                             onOpenChild = { childId -> state.openChild(childId, s.id) },
-                        ) {
-                            state.setArchived(s.id, false)
-                        }
+                            onArchive = { state.setArchived(s.id, false) },
+                            onDelete = { state.deleteSession(s.id) },
+                        )
                     }
                 }
             }
@@ -363,6 +365,7 @@ private fun SidebarSessionRow(
     onReview: () -> Unit,
     onOpenChild: (String) -> Unit,
     onArchive: () -> Unit,
+    onDelete: () -> Unit,
 ) {
     val status = when (s.status) {
         "running" -> "Running"
@@ -372,6 +375,7 @@ private fun SidebarSessionRow(
     }
     val preview = s.preview.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(42).orEmpty()
     var menu by remember(s.id) { mutableStateOf(false) }
+    var confirmDelete by remember(s.id) { mutableStateOf(false) }
     Row(
         Modifier
             .fillMaxWidth()
@@ -487,8 +491,25 @@ private fun SidebarSessionRow(
                         onArchive()
                     },
                 )
+                DropdownMenuItem(
+                    text = { Text("Delete") },
+                    onClick = {
+                        menu = false
+                        confirmDelete = true
+                    },
+                )
             }
         }
+    }
+    if (confirmDelete) {
+        ConfirmDeleteDialog(
+            title = s.title.ifBlank { "this chat" },
+            onDismiss = { confirmDelete = false },
+            onConfirm = {
+                confirmDelete = false
+                onDelete()
+            },
+        )
     }
 }
 
@@ -667,6 +688,10 @@ private fun ChatColumn(
                     val current = sess
                     if (current != null && current.id.isNotEmpty()) state.setArchived(current.id, !current.archived)
                 },
+                onDelete = {
+                    val current = sess
+                    if (current != null && current.id.isNotEmpty()) state.deleteSession(current.id)
+                },
                 archived = sess?.archived == true,
                 modifier = Modifier.align(Alignment.CenterEnd),
             )
@@ -801,6 +826,7 @@ private fun SessionOverflow(
     onWorktree: () -> Unit,
     onAddFolder: () -> Unit,
     onArchive: () -> Unit,
+    onDelete: () -> Unit,
     archived: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -808,6 +834,7 @@ private fun SessionOverflow(
     val clipboard = LocalClipboardManager.current
     var open by remember { mutableStateOf(false) }
     var plans by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
     fun copy(label: String, value: String) {
         clipboard.setText(AnnotatedString(value))
         Toast.makeText(context, label, Toast.LENGTH_SHORT).show()
@@ -854,11 +881,40 @@ private fun SessionOverflow(
                 text = { Text(if (archived) "Unarchive" else "Archive") },
                 onClick = { open = false; onArchive() },
             )
+            DropdownMenuItem(
+                text = { Text("Delete") },
+                onClick = { open = false; confirmDelete = true },
+            )
         }
+    }
+    if (confirmDelete) {
+        ConfirmDeleteDialog(
+            title = session?.title?.ifBlank { "this chat" } ?: "this chat",
+            onDismiss = { confirmDelete = false },
+            onConfirm = {
+                confirmDelete = false
+                onDelete()
+            },
+        )
     }
     if (plans) {
         SessionPlansDialog(session?.prompts.orEmpty().filter { it.method == "create_plan" }) { plans = false }
     }
+}
+
+@Composable
+private fun ConfirmDeleteDialog(title: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Delete chat") },
+        text = { Text("Delete $title from this phone? The transcript file is removed. This does not delete other chats.") },
+        confirmButton = {
+            TextButton(onClick = onConfirm) { Text("Delete") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
 }
 
 @Composable

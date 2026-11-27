@@ -52,9 +52,7 @@ What we can ship:
 
 `scripts/install-host.sh` builds `agentfoldd` and runs `scripts/check-host.sh`. Neither prints the token. If the bridge does not come up, the app says whether Termux itself is missing.
 
-What is still harder than it should be:
-
-- a bionic build of `agentfoldd`, so the proot guest is optional. The Cursor CLI may still need a glibc guest.
+`install-host.sh` builds with `CGO_ENABLED=0`. That binary is static, so the bridge itself runs in Termux without the Ubuntu guest. The Cursor CLI may still need that guest.
 
 ## Cross-device
 
@@ -77,14 +75,13 @@ The public set is in [docs/screenshots](screenshots/) and embedded in the README
 
 Already in this version:
 
-- export a session from the session menu
+- export, archive, or delete a session from the session menu
 - add an SSH host from Settings
 - a signed APK on the `v0.1.0` release
 
 Still missing:
 
-- delete a session from the UI (archive is in the session menu)
-- a `SHA256SUMS` file attached to the release. The `v0.1.0` hash is written above. The next tag's workflow attaches the file.
+- a `SHA256SUMS` file attached to the release. The `v0.1.0` hash is written above. The next tag's workflow attaches the file. `gh` is not logged in on the phone that cut this release, so the file was not uploaded onto `v0.1.0`.
 
 Later, not blockers for a public repo:
 

@@ -104,6 +104,30 @@ func TestArchiveSession(t *testing.T) {
 	}
 }
 
+func TestDeleteSessionRoute(t *testing.T) {
+	store := NewSessionStore()
+	keep := store.Create("local", "/tmp", "agent")
+	gone := store.Create("local", "/tmp", "agent")
+	srv := NewServer(store, "secret", true)
+	req := httptest.NewRequest(http.MethodPost, "/v1/sessions/"+gone.ID+"/delete", nil)
+	req.Header.Set("Authorization", "Bearer secret")
+	rr := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rr, req)
+	if rr.Code != 200 {
+		t.Fatalf("delete code=%d body=%s", rr.Code, rr.Body.String())
+	}
+	if store.Get(gone.ID) != nil || store.Get(keep.ID) == nil {
+		t.Fatal("route deleted the wrong chat")
+	}
+	req = httptest.NewRequest(http.MethodPost, "/v1/sessions/"+gone.ID+"/delete", nil)
+	req.Header.Set("Authorization", "Bearer secret")
+	rr = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rr, req)
+	if rr.Code != http.StatusNotFound {
+		t.Fatalf("second delete code=%d", rr.Code)
+	}
+}
+
 func TestRefuseBrowserOrigin(t *testing.T) {
 	srv := NewServer(NewSessionStore(), "secret", true)
 	req := httptest.NewRequest(http.MethodGet, "/v1/health", nil)
