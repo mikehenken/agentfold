@@ -13,7 +13,9 @@ cd apps/android
 ./gradlew :app:releaseApk
 ```
 
-Tag `v0.1.0` (matching `versionName`) and the release workflow builds that APK and attaches it to the GitHub release. The workflow needs four secrets, all from that same keystore: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. It refuses to publish an unsigned file. Bump `versionCode` by 1 for every APK you ship. Bump `versionName` when the public version changes.
+Tag `v0.1.0` (matching `versionName`) and the release workflow builds that APK and attaches it to the GitHub release. The workflow needs four secrets, all from that same keystore: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. It refuses to publish an unsigned file. The next tag also publishes `dist/SHA256SUMS`. Bump `versionCode` by 1 for every APK you ship. Bump `versionName` when the public version changes.
+
+The published `v0.1.0` file `agentfold-0.1.0.apk` hashes to `1d25918be237815f0321fb8569bc3eb6d93496ebc7aa46dd9247fffd7e45afac`.
 
 ## Do this before the first public push
 
@@ -82,7 +84,7 @@ Already in this version:
 Still missing:
 
 - delete a session from the UI (archive is in the session menu)
-- a checksum next to the APK. The next tag's workflow writes one.
+- a `SHA256SUMS` file attached to the release. The `v0.1.0` hash is written above. The next tag's workflow attaches the file.
 
 Later, not blockers for a public repo:
 
