@@ -1,0 +1,71 @@
+# Install
+
+Agentfold is an Android screen for a Cursor CLI agent running on a computer you control. The app does not contain the Cursor CLI, and it does not contain Termux.
+
+You need three pieces:
+
+1. The Android app `dev.agentfold.app`.
+2. `agentfoldd`, the local bridge, on a machine where `agent` can run.
+3. A Cursor CLI login on that machine (`agent login`). The app never sees that login.
+
+## Phone with Termux
+
+This is the setup used on a Galaxy Z Fold. It is optional. A desktop or a remote shell works too.
+
+Termux on Google Play is years out of date and cannot run this stack. Install Termux from [F-Droid](https://f-droid.org/packages/com.termux/) or the Termux GitHub releases. In Termux:
+
+```bash
+pkg install proot-distro
+proot-distro install ubuntu
+```
+
+Inside the Ubuntu guest, install Go and the [Cursor CLI](https://cursor.com/docs/cli/overview), then:
+
+```bash
+agent login
+cd bridge
+go test ./...
+go build -o "$HOME/.local/bin/agentfoldd" .
+```
+
+Copy `scripts/agentfoldd-supervise.sh` to a durable path and point a Termux command at it. The sample listens on `127.0.0.1:8787`. If that port is already taken, change the script and the in-app host to the same port. The app probes `8788`, then `8787`.
+
+Termux must allow external apps to run commands (`allow-external-apps = true` in `~/.termux/termux.properties`), then restart Termux. The app sends `com.termux.RUN_COMMAND` to start the bridge. It cannot install Termux for you.
+
+`agentfoldd` is a glibc Linux binary. It does not run in Termux's own bionic environment. The proot guest is what runs it. Cursor's `agent` binary has the same constraint: use the build that matches the guest, not a random APK.
+
+## Desktop or server
+
+```bash
+cd bridge
+go test ./...
+go build -o agentfoldd .
+./agentfoldd -mock          # UI practice, no Cursor account
+./agentfoldd                # real agent, after `agent login`
+```
+
+The bridge binds to `127.0.0.1:8787` and writes a bearer token to `~/.config/agentfold/token` (mode 600). It prints the path, not the token. Do not publish that file.
+
+Point the app at the bridge with an SSH local forward, or run the app's host screen against `http://127.0.0.1:8787` on a device that shares that network namespace. Passing `-allow-remote` listens beyond localhost. Do that only on a network you trust. Anyone with the token can read files the bridge can read and can start agents.
+
+## Android app
+
+A versioned install file is the signed release APK, `dist/agentfold-<versionName>.apk`, built with `./gradlew :app:releaseApk`. That needs the signing key in `~/.config/agentfold/keystore.properties`. It will not upgrade a debug install. Debug builds are for development. From `apps/android`, with Android SDK 36 and JDK 17 or 21:
+
+```bash
+./gradlew :app:assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+On a phone that already has the app installed, force-stop it after install so the old process does not keep running.
+
+There is no signed release build and no F-Droid or Play listing yet. See [RELEASING.md](RELEASING.md).
+
+## First launch
+
+1. Open Agentfold. If the bridge is down, Settings says so and offers **Start bridge**. That button only works when Termux is installed and the starter script is on `PATH` as `agentfold`.
+2. Local loopback accepts a missing token. For any other host, paste the token in Settings.
+3. Run `agent login` on the host if a new chat fails immediately. Settings shows the first line of `agent status`.
+4. Start a chat, set the working folder, and leave approval on **Ask** until you trust the folder.
+
+Practice mode (`-mock` or `AGENTFOLD_MOCK=1`) replies without a Cursor account. Use it for screenshots and for checking the UI.

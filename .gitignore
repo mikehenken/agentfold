@@ -1,0 +1,21 @@
+**/build/
+**/.gradle/
+**/.kotlin/
+**/local.properties
+bridge/agentfoldd
+*.apk
+*.aab
+.idea/
+*.iml
+
+# Host state. Never publish a copied token or transcript.
+**/.config/agentfold/
+*.token
+
+# Signed release output and the private signing key.
+dist/
+**/keystore.properties
+*.keystore
+
+# A copied bearer token whose filename is 32 hex characters.
+[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]
