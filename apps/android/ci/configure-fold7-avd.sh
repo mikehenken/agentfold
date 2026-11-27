@@ -33,8 +33,9 @@ set_kv hw.sensor.hinge.sub_type 0
 set_kv hw.sensor.hinge.ranges 0-180
 set_kv hw.sensor.hinge.defaults 180
 set_kv hw.sensor.hinge.areas 2184-0-1-0
-set_kv hw.sensor.posture_list 1,2,3
-set_kv hw.sensor.hinge.fold_to_displayRegion.0.1_at_posture 1
+# CLOSED is device state 0 on API 36. The cover panel is that posture.
+set_kv hw.sensor.posture_list 0,1,2,3
+set_kv hw.sensor.hinge.fold_to_displayRegion.0.1_at_posture 0
 set_kv hw.displayRegion.0.1.width 1080
 set_kv hw.displayRegion.0.1.height 2520
 

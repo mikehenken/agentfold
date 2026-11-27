@@ -7,7 +7,10 @@ profile="${1:?profile must be fold7 or tablet}"
 apk="${2:?apk path required}"
 pkg=dev.agentfold.app
 activity=dev.agentfold.app/.MainActivity
-log_dir="${LOG_DIR:-${GITHUB_WORKSPACE:-/tmp}/ci-logs/${profile}}"
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+# shellcheck source=postures.sh
+source "$(dirname "${BASH_SOURCE[0]}")/postures.sh"
+log_dir="${LOG_DIR:-${GITHUB_WORKSPACE:-$repo_root}/ci-logs/${profile}}"
 mkdir -p "$log_dir"
 
 dump() {
@@ -16,7 +19,12 @@ dump() {
   adb shell cmd device_state print-states >"$log_dir/postures.txt" 2>&1 || true
   adb logcat -d >"$log_dir/logcat.txt" 2>&1 || true
 }
-trap dump ERR
+
+fail() {
+  echo "$*" >&2
+  dump || true
+  exit 1
+}
 
 adb_sh() {
   adb shell "$@" | tr -d '\r'
@@ -30,8 +38,7 @@ wait_boot() {
     [[ "$boot" == "1" ]] && return 0
     sleep 5
   done
-  echo "emulator did not finish booting" >&2
-  exit 1
+  fail "emulator did not finish booting"
 }
 
 current_px() {
@@ -56,8 +63,7 @@ expect_px() {
     echo "size ${w}x${h}"
     return 0
   fi
-  echo "expected ${want_a}x${want_b}, got ${w}x${h}" >&2
-  exit 1
+  fail "expected ${want_a}x${want_b}, got ${w}x${h}"
 }
 
 lock_portrait() {
@@ -74,36 +80,23 @@ launch_check() {
   local pid resumed
   pid="$(adb_sh pidof "$pkg" || true)"
   if [[ -z "$pid" ]]; then
-    echo "process $pkg is not running" >&2
-    exit 1
+    fail "process $pkg is not running"
   fi
   resumed="$(adb_sh dumpsys activity activities || true)"
   if ! grep -q "$activity" <<<"$resumed"; then
-    echo "MainActivity is not in the activity stack" >&2
-    exit 1
+    fail "MainActivity is not in the activity stack"
   fi
   if adb logcat -d | tr -d '\r' | grep -A 2 "FATAL EXCEPTION" | grep -q "$pkg"; then
-    echo "fatal crash in $pkg" >&2
-    exit 1
+    fail "fatal crash in $pkg"
   fi
   echo "running pid $pid"
 }
 
 install_fresh() {
   if adb_sh pm path "$pkg" | grep -q .; then
-    echo "$pkg is already installed; this is not a clean device" >&2
-    exit 1
+    fail "$pkg is already installed; this is not a clean device"
   fi
   adb install "$apk"
-}
-
-posture_id() {
-  local name="$1" id
-  id="$(adb_sh cmd device_state print-states | sed -n "s/.*identifier=\\([0-9]*\\), name='${name}'.*/\\1/p" | head -1)"
-  if [[ -z "$id" ]]; then
-    id="$(adb_sh cmd device_state print-states | awk -v n="$name" 'toupper($0) ~ toupper(n) { gsub(/[^0-9].*/, "", $1); print $1; exit }')"
-  fi
-  printf '%s' "$id"
 }
 
 wait_boot
@@ -111,12 +104,13 @@ adb_sh input keyevent 82 >/dev/null || true
 
 case "$profile" in
   fold7)
-    closed="$(posture_id CLOSED)"
-    open="$(posture_id OPEN)"
+    states="$(adb_sh cmd device_state print-states || true)"
+    printf '%s\n' "$states" >"$log_dir/postures.txt"
+    closed="$(posture_id_from CLOSED "$states")"
+    open="$(open_posture_id "$states")"
     if [[ -z "$closed" || -z "$open" ]]; then
-      echo "fold postures CLOSED/OPEN were not reported" >&2
-      adb_sh cmd device_state print-states >&2 || true
-      exit 1
+      printf '%s\n' "$states" >&2
+      fail "fold postures CLOSED and OPENED were not reported"
     fi
     adb_sh cmd device_state state "$closed" >/dev/null
     sleep 4
@@ -125,8 +119,7 @@ case "$profile" in
     closed_dp="$(width_dp)"
     echo "closed width ${closed_dp}dp"
     if (( closed_dp >= 600 )); then
-      echo "closed Fold 7 width should be under 600dp" >&2
-      exit 1
+      fail "closed Fold 7 width should be under 600dp"
     fi
     adb_sh cmd device_state state "$open" >/dev/null
     sleep 4
@@ -135,8 +128,7 @@ case "$profile" in
     open_dp="$(width_dp)"
     echo "open width ${open_dp}dp"
     if (( open_dp < 600 )); then
-      echo "open Fold 7 width should be at least 600dp" >&2
-      exit 1
+      fail "open Fold 7 width should be at least 600dp"
     fi
     ;;
   tablet)
@@ -145,13 +137,11 @@ case "$profile" in
     tablet_dp="$(width_dp)"
     echo "tablet width ${tablet_dp}dp"
     if (( tablet_dp < 600 )); then
-      echo "tablet width should be at least 600dp" >&2
-      exit 1
+      fail "tablet width should be at least 600dp"
     fi
     ;;
   *)
-    echo "unknown profile: $profile" >&2
-    exit 1
+    fail "unknown profile: $profile"
     ;;
 esac
 
