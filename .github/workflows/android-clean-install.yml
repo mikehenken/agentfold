@@ -34,6 +34,10 @@ jobs:
       - uses: android-actions/setup-android@v4
       - name: Install compile SDK
         run: sdkmanager --install "platforms;android-36" "build-tools;36.0.0"
+      - name: Give Gradle enough heap
+        run: |
+          mkdir -p "$HOME/.gradle"
+          printf '%s\n' 'org.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=512m' >> "$HOME/.gradle/gradle.properties"
       - name: Assemble debug APK
         working-directory: apps/android
         run: ./gradlew :app:assembleDebug --stacktrace
