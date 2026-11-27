@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Agentfold mock fixture</title>
+<style>
+  :root {
+    --chrome-bg: #101010;
+    --chrome-panel: #0c0c0c;
+    --chrome-surface: #1c1c1c;
+    --chrome-hi: #262626;
+    --chrome-border: #2a2a2a;
+    --chrome-text: #ededed;
+    --muted: #8e8e8e;
+    --faint: #5c5c5c;
+    --ok: #3ddc97;
+    --warn: #e2b15a;
+    --bad: #e06b5e;
+    --accent: #d77655;
+    --chat: #141414;
+    --user: #2a2a2a;
+    --composer: #1e1e1e;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #000; }
+  body {
+    font-family: "DM Sans", "Segoe UI", sans-serif;
+    color: var(--chrome-text);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 24px;
+    padding: 24px;
+  }
+  .shot {
+    width: 390px;
+    height: 780px;
+    overflow: hidden;
+    background: var(--chat);
+    position: relative;
+    display: flex;
+    flex-direction: column;
+  }
+  .shot.wide { width: 980px; height: 640px; flex-direction: row; }
+  .top {
+    min-height: 56px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    padding: 8px 48px 4px;
+  }
+  .top h1 { margin: 0; font-size: 16px; font-weight: 500; text-align: center; }
+  .top p { margin: 2px 0 0; color: var(--faint); font-size: 12px; text-align: center; }
+  .top .files { color: var(--ok); font-size: 12px; margin-top: 2px; }
+  .icon {
+    position: absolute; top: 4px; width: 48px; height: 48px;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--muted); font-size: 20px;
+  }
+  .icon.left { left: 0; }
+  .icon.right { right: 0; }
+  .thread { flex: 1; padding: 8px 12px 12px; display: flex; flex-direction: column; gap: 10px; }
+  .user {
+    align-self: flex-end; max-width: 86%;
+    background: var(--user); border-radius: 16px;
+    padding: 10px 14px; font-size: 16px; line-height: 1.45;
+  }
+  .assistant { font-size: 16px; line-height: 1.5; padding: 2px 6px; }
+  .work {
+    display: flex; align-items: center; gap: 8px;
+    color: var(--muted); font-size: 14px; padding: 6px 8px;
+  }
+  .work b { font-weight: 400; color: var(--muted); }
+  .work .add { color: var(--ok); }
+  .work .del { color: var(--bad); }
+  .card {
+    background: var(--composer); border: 1px solid var(--chrome-border);
+    border-radius: 12px; overflow: hidden;
+  }
+  .card-h {
+    min-height: 52px; display: flex; align-items: center; gap: 8px;
+    padding: 8px 12px;
+  }
+  .card-h .name { font-size: 15px; }
+  .card-h .path { color: var(--faint); font-size: 12px; }
+  .card-h .grow { flex: 1; }
+  .add { color: var(--ok); font-size: 12px; }
+  .del { color: var(--bad); font-size: 12px; }
+  .diff { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12px; line-height: 16px; }
+  .diff div { padding: 1px 10px; white-space: pre; }
+  .diff .a { color: var(--ok); background: rgba(61, 220, 151, 0.14); }
+  .diff .d { color: var(--bad); background: rgba(224, 107, 94, 0.14); }
+  .diff .c { color: var(--muted); }
+  .composer { padding: 8px 12px 16px; }
+  .box {
+    background: var(--composer); border: 1px solid var(--chrome-border);
+    border-radius: 26px; padding: 8px 8px 8px 12px;
+  }
+  .chips { display: flex; gap: 6px; padding: 2px 4px 6px; }
+  .chip {
+    border: 1px solid var(--chrome-border); border-radius: 999px;
+    color: var(--muted); font-size: 13px; padding: 4px 10px;
+  }
+  .msg { color: var(--faint); font-size: 16px; padding: 6px 4px 8px; }
+  .perm {
+    background: var(--chrome-surface); border-radius: 8px; padding: 12px;
+  }
+  .perm h2 { margin: 0 0 4px; color: var(--warn); font-size: 15px; font-weight: 500; }
+  .perm p { margin: 0 0 10px; font-size: 15px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .pill {
+    background: var(--chrome-hi); color: var(--chrome-text);
+    border-radius: 999px; padding: 8px 12px; font-size: 13px;
+  }
+  .pane { background: var(--chrome-panel); height: 100%; display: flex; flex-direction: column; }
+  .pane-top {
+    min-height: 56px; display: flex; align-items: center; padding-right: 12px;
+  }
+  .back { width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; color: var(--chrome-text); }
+  .title { flex: 1; font-size: 16px; }
+  .title .sub { float: right; font-size: 13px; }
+  .file-nav { display: flex; align-items: center; padding: 0 8px; }
+  .key {
+    background: var(--chrome-surface); border-radius: 8px;
+    padding: 8px 10px; font-size: 13px;
+  }
+  .file-nav .mid { flex: 1; padding: 0 8px; }
+  .file-nav .mid b { display: block; font-weight: 500; font-size: 14px; }
+  .file-nav .mid span { color: var(--faint); font-size: 12px; }
+  .fullpath { color: var(--muted); font-size: 11px; padding: 4px 12px 8px; }
+  .ask { color: var(--accent); font-size: 13px; padding: 12px; }
+  .md { padding: 8px 4px 0; }
+  .md h2 { font-size: 22px; font-weight: 500; margin: 8px 0; }
+  .md p { font-size: 16px; line-height: 1.5; margin: 0; color: var(--chrome-text); }
+  .toggle { display: flex; gap: 6px; }
+  .toggle span {
+    border-radius: 999px; padding: 4px 10px; font-size: 12px; color: var(--faint);
+  }
+  .toggle .on { background: var(--chrome-hi); color: var(--chrome-text); font-weight: 500; }
+  .term {
+    flex: 1; margin: 0; padding: 8px 12px;
+    font-family: "JetBrains Mono", ui-monospace, monospace;
+    font-size: 13px; line-height: 18px; color: var(--chrome-text); white-space: pre-wrap;
+  }
+  .tabs { display: flex; padding: 0 8px 6px; }
+  .tab {
+    background: var(--chrome-hi); border-radius: 8px; padding: 8px 12px; font-size: 13px;
+  }
+  .side { background: var(--chrome-bg); }
+  .side-h { padding: 16px 20px 8px; }
+  .side-h h1 { margin: 0; font-size: 20px; font-weight: 500; }
+  .side-h p { margin: 2px 0 0; color: var(--faint); font-size: 13px; }
+  .chips-side { display: flex; gap: 6px; padding: 4px 12px 8px; }
+  .chips-side span {
+    border-radius: 999px; padding: 6px 10px; font-size: 13px; color: var(--faint);
+  }
+  .chips-side .on { background: var(--chrome-surface); color: var(--chrome-text); }
+  .sess {
+    margin: 2px 8px; background: var(--chrome-surface); border-radius: 12px; padding: 10px 12px;
+  }
+  .sess .t { font-size: 15px; }
+  .sess .s { color: var(--faint); font-size: 12px; margin-top: 2px; }
+  .sub { color: var(--accent); font-size: 13px; margin-top: 8px; }
+  .kid { color: var(--accent); font-size: 13px; margin: 6px 0 0 8px; }
+  .badge { color: var(--ok); font-size: 12px; float: right; margin-top: 8px; }
+  .new {
+    position: absolute; left: 0; right: 0; bottom: 16px;
+    display: flex; justify-content: center;
+  }
+  .new span {
+    background: #fff; color: #000; border-radius: 999px;
+    padding: 12px 18px; font-size: 15px; font-weight: 500;
+  }
+  .settings { background: var(--chat); padding-bottom: 16px; overflow: hidden; }
+  .settings > h1 { font-size: 22px; font-weight: 500; margin: 20px 20px 4px; }
+  .label { color: var(--faint); font-size: 12px; margin: 18px 20px 6px; }
+  .group { margin: 0 16px; background: var(--composer); border-radius: 16px; overflow: hidden; }
+  .srow { padding: 12px 16px; min-height: 56px; }
+  .srow b { display: block; font-weight: 400; font-size: 16px; }
+  .srow span { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .div { height: 1px; background: var(--chrome-border); margin-left: 16px; }
+  .fine { color: var(--muted); font-size: 13px; margin: 14px 20px; }
+  .setup { padding: 8px 20px; }
+  .setup h2 { font-size: 16px; font-weight: 500; margin: 8px 0; }
+  .setup p { color: var(--muted); font-size: 14px; line-height: 1.4; margin: 6px 0; }
+  .split-chat { width: 560px; border-right: 1px solid var(--chrome-border); display: flex; flex-direction: column; }
+  .split-review { flex: 1; }
+</style>
+</head>
+<body>
+
+<section class="shot" id="chat">
+  <div class="top">
+    <div class="icon left">☰</div>
+    <div>
+      <h1>Release notes</h1>
+      <p>localhost · notes</p>
+      <p class="files">Files changed 1&nbsp;&nbsp;+2 −1</p>
+    </div>
+    <div class="icon right">⋮</div>
+  </div>
+  <div class="thread">
+    <div class="user">Add a short release note for the phone build.</div>
+    <div class="work"><b>Edited 1 file</b> <span class="add">+2</span> <span class="del">−1</span> ›</div>
+    <div class="card">
+      <div class="card-h">
+        <span>▾</span>
+        <div class="grow"><div class="name">notes.md</div><div class="path">notes</div></div>
+        <span class="add">+2</span><span class="del"> −1</span>
+      </div>
+      <div class="diff">
+        <div class="c">  # Release notes</div>
+        <div class="d">− Draft for later.</div>
+        <div class="a">+ The phone build talks to a bridge you run.</div>
+        <div class="a">+ Sign-in stays on that machine.</div>
+      </div>
+    </div>
+    <div class="assistant">Added a two-line note to notes.md. The bridge still runs on the machine you control.</div>
+  </div>
+  <div class="composer">
+    <div class="box">
+      <div class="chips"><span class="chip">Agent</span><span class="chip">Multitask</span><span class="chip">Auto</span></div>
+      <div class="msg">Message</div>
+    </div>
+  </div>
+</section>
+
+<section class="shot" id="permission">
+  <div class="top">
+    <div class="icon left">☰</div>
+    <div><h1>Release notes</h1><p>localhost · notes</p></div>
+    <div class="icon right">⋮</div>
+  </div>
+  <div class="thread">
+    <div class="user">Add a short release note for the phone build.</div>
+    <div class="perm">
+      <h2>Permission needed</h2>
+      <p>Write notes.md</p>
+      <div class="row"><span class="pill">Allow once</span><span class="pill">Always</span><span class="pill">Reject</span></div>
+    </div>
+  </div>
+  <div class="composer">
+    <div class="box">
+      <div class="chips"><span class="chip">Agent</span><span class="chip">Multitask</span><span class="chip">Ask</span></div>
+      <div class="msg">Message</div>
+    </div>
+  </div>
+</section>
+
+<section class="shot" id="changes">
+  <div class="pane">
+    <div class="pane-top">
+      <div class="back">←</div>
+      <div class="title">Files changed 1 <span class="sub"><span class="add">+2</span> <span class="del">−1</span></span></div>
+    </div>
+    <div class="file-nav">
+      <span class="key">‹</span>
+      <div class="mid"><b>notes.md</b><span>1/1 · modified&nbsp;&nbsp;+2 −1</span></div>
+      <span class="key">›</span>
+    </div>
+    <div class="fullpath">notes/notes.md</div>
+    <div class="diff" style="flex:1">
+      <div class="c">  # Release notes</div>
+      <div class="d">− Draft for later.</div>
+      <div class="a">+ The phone build talks to a bridge you run.</div>
+      <div class="a">+ Sign-in stays on that machine.</div>
+    </div>
+    <div class="ask">Ask about this file</div>
+  </div>
+</section>
+
+<section class="shot" id="files">
+  <div class="pane">
+    <div class="pane-top"><div class="back">←</div><div class="title">Files</div></div>
+    <div style="padding:12px 16px">
+      <div style="display:flex;align-items:center">
+        <div class="fullpath" style="flex:1;padding:0">notes.md</div>
+        <div class="toggle"><span>Source</span><span class="on">Preview</span></div>
+      </div>
+      <div class="md">
+        <h2>Release notes</h2>
+        <p>The phone build talks to a bridge you run. Sign-in stays on that machine.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="shot" id="terminal">
+  <div class="pane">
+    <div class="pane-top"><div class="back">←</div><div class="title">Terminal</div><div style="width:48px;text-align:center">+</div></div>
+    <div class="tabs"><span class="tab">notes</span></div>
+    <pre class="term">$ cat notes.md
+# Release notes
+The phone build talks to a bridge you run.
+Sign-in stays on that machine.
+$</pre>
+  </div>
+</section>
+
+<section class="shot side" id="sidebar">
+  <div class="side-h"><h1>Chats</h1><p>localhost</p></div>
+  <div class="chips-side"><span>Hosts</span><span class="on">+2 −1</span><span>Settings</span></div>
+  <div class="sess">
+    <div class="t">Release notes <span class="badge">+2 −1</span></div>
+    <div class="s">localhost</div>
+    <div class="sub">Hide 1 subagent</div>
+    <div class="kid">Notes</div>
+  </div>
+  <div class="new"><span>+ &nbsp;New session</span></div>
+</section>
+
+<section class="shot settings" id="settings">
+  <h1>Settings</h1>
+  <div class="label">CONNECTION</div>
+  <div class="group">
+    <div class="srow"><b>Connected</b><span>Practice mode · 127.0.0.1:8787</span></div>
+    <div class="div"></div>
+    <div class="srow"><b>Reconnect</b><span>Look for the bridge on this phone again</span></div>
+  </div>
+  <div class="label">ACCOUNT</div>
+  <div class="group"><div class="srow"><b>Agent account</b><span>Practice mode</span></div></div>
+  <div class="label">NOTIFICATIONS</div>
+  <div class="group"><div class="srow"><b>Alerts</b><span>When the agent needs a decision</span></div></div>
+  <div class="label">ABOUT</div>
+  <div class="group">
+    <div class="srow"><b>Agentfold</b><span>Chats with the agent on this phone</span></div>
+    <div class="div"></div>
+    <div class="srow"><b>License</b><span>Apache-2.0</span></div>
+  </div>
+  <div class="fine">Not affiliated with Cursor.</div>
+</section>
+
+<section class="shot settings" id="firstrun">
+  <h1>Settings</h1>
+  <div class="label">CONNECTION</div>
+  <div class="group">
+    <div class="srow"><b>Not connected</b><span>The bridge on this phone is not running</span></div>
+    <div class="div"></div>
+    <div class="srow"><b>Reconnect</b><span>Look for the bridge on this phone again</span></div>
+  </div>
+  <div class="setup">
+    <h2>Set up this phone</h2>
+    <p>Install Termux from F-Droid. The Play Store copy cannot run the bridge.</p>
+    <p>In Termux, set allow-external-apps to true, then restart Termux.</p>
+    <p>Install the bridge in the Ubuntu guest and run agent login there. A token is only required when the bridge is on another machine.</p>
+  </div>
+  <div class="label">BRIDGE</div>
+  <div class="group"><div class="srow"><b>Start bridge</b><span>Starts the agent on this phone, then connects</span></div></div>
+</section>
+
+<section class="shot wide" id="fold">
+  <div class="split-chat">
+    <div class="top">
+      <div><h1>Release notes</h1><p>localhost · notes</p><p class="files">Files changed 1&nbsp;&nbsp;+2 −1</p></div>
+      <div class="icon right">⋮</div>
+    </div>
+    <div class="thread">
+      <div class="user">Add a short release note for the phone build.</div>
+      <div class="work"><b>Edited 1 file</b> <span class="add">+2</span> <span class="del">−1</span> ›</div>
+      <div class="assistant">Added a two-line note to notes.md.</div>
+    </div>
+    <div class="composer">
+      <div class="box">
+        <div class="chips"><span class="chip">Agent</span><span class="chip">Auto</span></div>
+        <div class="msg">Message</div>
+      </div>
+    </div>
+  </div>
+  <div class="split-review pane">
+    <div class="pane-top">
+      <div class="back">←</div>
+      <div class="title">Files changed 1 <span class="sub"><span class="add">+2</span> <span class="del">−1</span></span></div>
+    </div>
+    <div class="file-nav">
+      <span class="key">‹</span>
+      <div class="mid"><b>notes.md</b><span>1/1 · modified&nbsp;&nbsp;+2 −1</span></div>
+      <span class="key">›</span>
+    </div>
+    <div class="fullpath">notes/notes.md</div>
+    <div class="diff">
+      <div class="c">  # Release notes</div>
+      <div class="d">− Draft for later.</div>
+      <div class="a">+ The phone build talks to a bridge you run.</div>
+      <div class="a">+ Sign-in stays on that machine.</div>
+    </div>
+  </div>
+</section>
+
+</body>
+</html>

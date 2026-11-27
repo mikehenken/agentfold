@@ -103,6 +103,34 @@ func (s *Server) file(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, body)
 }
 
+func probeAgentLogin(bin string) (ok, known bool) {
+	bin = resolveAgentBin(bin)
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bin, "status")
+	out, err := cmd.CombinedOutput()
+	if ctx.Err() != nil || strings.TrimSpace(string(out)) == "" {
+		return false, false
+	}
+	return loginTextMeansSignedIn(string(out), err), true
+}
+
+func loginTextMeansSignedIn(raw string, err error) bool {
+	text := strings.ToLower(strings.TrimSpace(raw))
+	if text == "" {
+		return false
+	}
+	for _, phrase := range []string{"not logged", "not signed", "please log in", "run agent login", "authentication required"} {
+		if strings.Contains(text, phrase) {
+			return false
+		}
+	}
+	if err != nil && !strings.Contains(text, "logged in") {
+		return false
+	}
+	return true
+}
+
 func (s *Server) account(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "method", 405)

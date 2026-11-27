@@ -76,6 +76,32 @@ func TestUpsertEditDropsPendingActivity(t *testing.T) {
 	}
 }
 
+func TestImageJoinsFileChanges(t *testing.T) {
+	s := NewSessionStore()
+	sess := s.Create("local", t.TempDir(), "agent")
+	s.UpsertEdit(sess.ID, FileEdit{
+		Path: "main.go", Status: "modified", Added: 2, Removed: 1,
+		Lines: []DiffLine{{Kind: "add", Text: "a"}, {Kind: "del", Text: "b"}},
+	})
+	s.UpsertActivity(sess.ID, TranscriptEvent{
+		Kind: "image", ToolID: "img1", Command: "/tmp/cat.png", Status: "completed",
+	}, false)
+	s.UpsertActivity(sess.ID, TranscriptEvent{
+		Kind: "image", ToolID: "img1", Command: "/tmp/cat.png", Status: "completed", Image: "abc",
+	}, false)
+	got := s.Get(sess.ID)
+	if got == nil {
+		t.Fatal("missing session")
+	}
+	files := latestDiffs(got.DiffFiles)
+	if len(files) != 2 || files[0].Path != "main.go" || files[1].Path != "/tmp/cat.png" || files[1].Status != "image" {
+		t.Fatalf("files %+v", files)
+	}
+	if got.Changes != 2 || got.Added != 2 || got.Removed != 1 {
+		t.Fatalf("summary changes=%d added=%d removed=%d", got.Changes, got.Added, got.Removed)
+	}
+}
+
 func TestCreateAndListSessions(t *testing.T) {
 	s := NewSessionStore()
 	sess := s.Create("local", "/home/termux/code", "agent")

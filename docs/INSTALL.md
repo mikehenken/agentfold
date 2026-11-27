@@ -59,13 +59,13 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 On a phone that already has the app installed, force-stop it after install so the old process does not keep running.
 
-There is no signed release build and no F-Droid or Play listing yet. See [RELEASING.md](RELEASING.md).
+The signed APK for a version is attached to that version's GitHub release. There is no F-Droid or Play listing. See [RELEASING.md](RELEASING.md).
 
 ## First launch
 
 1. Open Agentfold. If the bridge is down, Settings says so and offers **Start bridge**. That button only works when Termux is installed and the starter script is on `PATH` as `agentfold`.
 2. Local loopback accepts a missing token. For any other host, paste the token in Settings.
-3. Run `agent login` on the host if a new chat fails immediately. Settings shows the first line of `agent status`.
+3. Run `agent login` on the host if Settings says the agent is not signed in. Settings does not show the status text.
 4. Start a chat, set the working folder, and leave approval on **Ask** until you trust the folder.
 
 Practice mode (`-mock` or `AGENTFOLD_MOCK=1`) replies without a Cursor account. Use it for screenshots and for checking the UI.

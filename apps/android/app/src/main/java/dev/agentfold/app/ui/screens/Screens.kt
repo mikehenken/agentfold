@@ -171,6 +171,9 @@ fun InboxScreen(state: AppState, onOpen: (String) -> Unit, onNew: () -> Unit) {
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             )
         }
+        if (state.health?.ok != true) {
+            SetupSteps()
+        }
         Text(
             "Recents",
             color = Af.chromeFaint,
@@ -251,10 +254,15 @@ fun SessionSidebar(
             )
         }
         Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            val openChanges = state.sessions.firstOrNull { it.id == selectedId }?.changes ?: 0
+            val open = state.sessions.firstOrNull { it.id == selectedId }
+            val reviewLabel = when {
+                open == null || open.changes == 0 -> "Files"
+                open.added > 0 || open.removed > 0 -> "+${open.added} −${open.removed}"
+                else -> "Files ${open.changes}"
+            }
             listOf(
                 Dest.Hosts to "Hosts",
-                Dest.Review to if (openChanges > 0) "Changes $openChanges" else "Changes",
+                Dest.Review to reviewLabel,
                 Dest.Settings to "Settings",
             ).forEach { (id, label) ->
                 val on = if (id == Dest.Review) state.sessionTool == "review" else pane == id
@@ -267,7 +275,7 @@ fun SessionSidebar(
                         .background(if (on) Af.chromeSurface else Color.Transparent)
                         .clickable { onSelectPane(id) }
                         .padding(horizontal = 10.dp, vertical = 6.dp)
-                        .semantics { contentDescription = label },
+                        .semantics { contentDescription = if (id == Dest.Review) "Files changed" else label },
                 )
             }
         }
@@ -625,7 +633,7 @@ private fun ChatColumn(
                     val plus = state.diffs.sumOf { it.changeCounts().first }
                     val minus = state.diffs.sumOf { it.changeCounts().second }
                     Text(
-                        "${state.diffs.size} files  +$plus −$minus",
+                        "Files changed ${state.diffs.size}  +$plus −$minus",
                         color = Af.statusOk,
                         fontSize = 12.sp,
                         maxLines = 1,
@@ -818,7 +826,7 @@ private fun SessionOverflow(
             DropdownMenuItem(text = { Text("Summarize") }, onClick = { open = false; onSummarize() })
             DropdownMenuItem(text = { Text("Worktree") }, onClick = { open = false; onWorktree() })
             DropdownMenuItem(text = { Text("Add folder") }, onClick = { open = false; onAddFolder() })
-            DropdownMenuItem(text = { Text("Changes") }, onClick = { open = false; onReview() })
+            DropdownMenuItem(text = { Text("Files changed") }, onClick = { open = false; onReview() })
             DropdownMenuItem(text = { Text("Annotate") }, onClick = { open = false; onAnnotate() })
             DropdownMenuItem(
                 text = { Text("Export session") },
@@ -1050,12 +1058,9 @@ fun Field(value: String, placeholder: String, onChange: (String) -> Unit) {
 @Composable
 fun ReviewScreen(state: AppState, onFollowUp: (String) -> Unit) {
     Column(Modifier.fillMaxSize().background(Af.chromeBg)) {
-        Text(
-            "Changes",
-            color = Af.chatText,
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp),
+        FileChangeTitle(
+            state.diffs,
+            Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 8.dp),
         )
         ChangesPane(state, Modifier.weight(1f).fillMaxWidth())
         if (state.diffs.isNotEmpty()) {
@@ -1230,7 +1235,8 @@ fun SettingsScreen(state: AppState) {
                 },
                 detail = when {
                     ready && health?.mock == true -> "Practice mode · ${prettyAddress(state.activeHost.baseUrl)}"
-                    ready && health?.agentLoggedIn == true -> "Agent is signed in · ${prettyAddress(state.activeHost.baseUrl)}"
+                    ready && health?.agentLoginKnown == true && health.agentLoggedIn -> "Agent is signed in · ${prettyAddress(state.activeHost.baseUrl)}"
+                    ready && health?.agentLoginKnown == true -> "Agent is not signed in · run agent login on the host"
                     ready -> prettyAddress(state.activeHost.baseUrl)
                     state.error != null -> state.error ?: "Not connected"
                     else -> "The bridge on this phone is not running"
@@ -1244,6 +1250,7 @@ fun SettingsScreen(state: AppState) {
             )
         }
         if (!ready) {
+            SetupSteps()
             SettingsLabel("Bridge")
             SettingsGroup {
                 SettingsRow(
@@ -1287,6 +1294,31 @@ fun SettingsScreen(state: AppState) {
             color = Af.chatMuted,
             fontSize = 13.sp,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+        )
+    }
+}
+
+@Composable
+private fun SetupSteps() {
+    Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+        Text("Set up this phone", color = Af.chatText, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+        Text(
+            "Install Termux from F-Droid. The Play Store copy cannot run the bridge.",
+            color = Af.chatMuted,
+            fontSize = 14.sp,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        Text(
+            "In Termux, set allow-external-apps to true, then restart Termux.",
+            color = Af.chatMuted,
+            fontSize = 14.sp,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+        Text(
+            "Install the bridge in the Ubuntu guest and run agent login there. A token is only required when the bridge is on another machine.",
+            color = Af.chatMuted,
+            fontSize = 14.sp,
+            modifier = Modifier.padding(top = 6.dp),
         )
     }
 }

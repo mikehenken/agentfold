@@ -672,6 +672,8 @@ class AppState(context: Context) {
             viewPath = ""
             viewText = ""
             viewError = null
+            diffs = emptyList()
+            gitStatus = ""
             watchShells(false)
         } else if (tool.isNotEmpty()) {
             sessionTool = tool

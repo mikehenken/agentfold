@@ -3,6 +3,7 @@ package dev.agentfold.app.data
 data class Health(
     val ok: Boolean = false,
     val agentLoggedIn: Boolean = false,
+    val agentLoginKnown: Boolean = false,
     val version: String = "",
     val mock: Boolean = false,
 )

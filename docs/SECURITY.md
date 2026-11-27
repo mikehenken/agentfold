@@ -23,7 +23,7 @@ Agentfold is a remote control for a coding agent. The agent can read and edit fi
 - Do not commit `~/.config/agentfold/`, screenshots of real chats, or `adb` logs. Chats contain source code and sometimes account text.
 - Do not bind `-allow-remote` on a shared network.
 - Keep approval on **Ask** for folders you do not already trust. **Run** auto-approves tools. **Auto** adds `--auto-review` the next time the agent process starts.
-- The Settings line "Agent is signed in" is not a live login check yet. The health payload always reports `agentLoggedIn: true`. Use `agent status` on the host.
+- Settings reads `agentLoggedIn` from a cached `agent status` check. The status text itself is not returned on the health route. Practice mode reports signed out.
 
 ## Reporting a problem
 

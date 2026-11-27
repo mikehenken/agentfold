@@ -20,6 +20,7 @@ class BridgeClient(
         Health(
             ok = o.optBoolean("ok"),
             agentLoggedIn = o.optBoolean("agentLoggedIn"),
+            agentLoginKnown = o.optBoolean("agentLoginKnown"),
             version = o.optString("version"),
             mock = o.optBoolean("mock"),
         )

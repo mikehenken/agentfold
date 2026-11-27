@@ -25,14 +25,19 @@ type liveAgent struct {
 }
 
 type Server struct {
-	Store    *SessionStore
-	Token    string
-	Mock     bool
-	AgentBin string
-	mu       sync.Mutex
-	subs     map[string][]chan []byte
-	live     map[string]*liveAgent
-	terms    *shellHub
+	Store        *SessionStore
+	Token        string
+	Mock         bool
+	AgentBin     string
+	mu           sync.Mutex
+	subs         map[string][]chan []byte
+	live         map[string]*liveAgent
+	terms        *shellHub
+	loginMu      sync.Mutex
+	loginAt      time.Time
+	loginOK      bool
+	loginKnown   bool
+	loginRunning bool
 }
 
 func NewServer(store *SessionStore, token string, mock bool) *Server {
@@ -112,12 +117,50 @@ func fromLoopback(r *http.Request) bool {
 }
 
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
+	login := s.agentLoginState()
 	writeJSON(w, map[string]any{
-		"ok":            true,
-		"agentLoggedIn": true,
-		"version":       "0.1.0",
-		"mock":          s.Mock,
+		"ok":              true,
+		"agentLoggedIn":   login.ok,
+		"agentLoginKnown": login.known,
+		"version":         "0.1.0",
+		"mock":            s.Mock,
 	})
+}
+
+type loginState struct {
+	ok    bool
+	known bool
+}
+
+func (s *Server) agentLoginState() loginState {
+	if s.Mock {
+		return loginState{ok: false, known: true}
+	}
+	s.loginMu.Lock()
+	stale := s.loginAt.IsZero() || time.Since(s.loginAt) > 30*time.Second
+	state := loginState{ok: s.loginOK, known: s.loginKnown}
+	s.loginMu.Unlock()
+	if stale {
+		go s.refreshLogin()
+	}
+	return state
+}
+
+func (s *Server) refreshLogin() {
+	s.loginMu.Lock()
+	if s.loginRunning {
+		s.loginMu.Unlock()
+		return
+	}
+	s.loginRunning = true
+	s.loginMu.Unlock()
+	ok, known := probeAgentLogin(s.AgentBin)
+	s.loginMu.Lock()
+	s.loginOK = ok
+	s.loginKnown = known
+	s.loginAt = time.Now()
+	s.loginRunning = false
+	s.loginMu.Unlock()
 }
 
 func (s *Server) fs(w http.ResponseWriter, r *http.Request) {
@@ -247,10 +290,14 @@ func (s *Server) sessionRoutes(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 			return
 		}
-		writeJSON(w, map[string]any{"files": latestDiffs(sess.DiffFiles)})
+		writeJSON(w, map[string]any{"files": latestDiffs(appendImageDiffs(sess.DiffFiles, sess.Events))})
 	case "git":
 		sess := s.Store.Get(id)
-		writeJSON(w, map[string]any{"status": sess.GitStatus})
+		status := ""
+		if sess != nil {
+			status = sess.GitStatus
+		}
+		writeJSON(w, map[string]any{"status": status})
 	case "resume":
 		s.resume(w, r, id)
 	case "summarize":

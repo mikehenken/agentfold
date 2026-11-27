@@ -33,16 +33,9 @@ Tag `v0.1.0` (matching `versionName`) and the release workflow builds that APK a
 - **No subagents in this chat.** The sidebar lists only subagent chats Cursor saved on disk. A parent with none shows none.
 - **Force-stop after install.** Android keeps the old process, so the new APK looks like it did nothing.
 
-## Onboarding still missing in the app
+## Onboarding
 
-Settings can start the bridge and reconnect. It does not yet explain, on a fresh phone:
-
-- install Termux from F-Droid, not Play
-- enable `allow-external-apps`
-- run `agent login`
-- why a token is optional on localhost and required over SSH
-
-Those steps are in [INSTALL.md](INSTALL.md). The app should grow a first-run sheet that says the same thing before a store build.
+When the bridge is down, the chat list and Settings show the setup steps: Termux from F-Droid, `allow-external-apps`, and `agent login`. A token is only required for a bridge on another machine. The longer version is in [INSTALL.md](INSTALL.md). `scripts/check-host.sh` prints what is missing without printing the token or the account line.
 
 ## Install and management
 
@@ -70,20 +63,9 @@ What we should make easier next:
 
 ## Screenshots
 
-Take every shot in mock mode against one fixture, then commit those PNGs under `docs/screenshots/`. Do not photograph a real session. Transcripts contain private code.
+The public set is already in [docs/screenshots](screenshots/) and embedded in the README. It is the mock fixture: one session titled "Release notes", one edited file `notes.md` with a two-line change, one terminal tab, one subagent row, Files and Changes. Phone width, plus one wide shot of chat beside Files changed.
 
-Fixture: `-mock`, one session titled "Release notes", one edited file `notes.md` with a known two-line change, one terminal tab, one subagent row, Files and Changes both open. Same window size for the set (phone width and a 600dp-wide fold). Shoot:
-
-- chat with a tool card
-- permission card
-- Changes
-- Files, including markdown preview
-- terminal
-- sidebar with a subagent
-- Settings, connected, practice mode
-- first-run, bridge down
-
-The shots are not in the tree yet.
+Do not replace those files with a photograph of a real session. Transcripts contain private code. Recapture from `docs/screenshots/fixture.html` when the layout changes.
 
 ## Docs to keep public
 
@@ -95,8 +77,6 @@ The shots are not in the tree yet.
 
 Before calling it a release other people depend on:
 
-- first-run sheet described above
-- a real `agentLoggedIn` check
 - export or delete a session from the UI
 - SSH host setup that does not require reading the source
 - a signed build and a checksum

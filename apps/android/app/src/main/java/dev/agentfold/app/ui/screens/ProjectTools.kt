@@ -1,6 +1,7 @@
 package dev.agentfold.app.ui.screens
 
 import android.graphics.BitmapFactory
+import android.util.Base64
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -87,16 +88,19 @@ fun SessionToolPane(state: AppState, onClose: () -> Unit) {
             ) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Af.chromeText)
             }
-            Text(
-                when (state.sessionTool) {
-                    "terminal" -> "Terminal"
-                    "review" -> "Changes"
-                    else -> "Files"
-                },
-                color = Af.chromeText,
-                fontSize = 16.sp,
-                modifier = Modifier.weight(1f),
-            )
+            if (state.sessionTool == "review") {
+                FileChangeTitle(state.diffs, Modifier.weight(1f).padding(end = 12.dp))
+            } else {
+                Text(
+                    when (state.sessionTool) {
+                        "terminal" -> "Terminal"
+                        else -> "Files"
+                    },
+                    color = Af.chromeText,
+                    fontSize = 16.sp,
+                    modifier = Modifier.weight(1f),
+                )
+            }
             if (state.sessionTool == "terminal") {
                 IconButton(
                     onClick = { state.newShell() },
@@ -261,23 +265,9 @@ fun ChangesPane(state: AppState, modifier: Modifier = Modifier) {
         return
     }
     val index = files.indexOfFirst { it.path == current.path }.coerceAtLeast(0)
-    var plus = 0
-    var minus = 0
-    files.forEach {
-        val (a, r) = it.changeCounts()
-        plus += a
-        minus += r
-    }
     val (filePlus, fileMinus) = current.changeCounts()
+    val fileCounts = if (filePlus == 0 && fileMinus == 0) "" else "  +$filePlus −$fileMinus"
     Column(modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("${files.size} files", color = Af.chatText, fontSize = 13.sp, modifier = Modifier.weight(1f))
-            Text("+$plus", color = Af.statusOk, fontSize = 13.sp)
-            Text("  −$minus", color = Af.statusBad, fontSize = 13.sp)
-        }
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -288,7 +278,7 @@ fun ChangesPane(state: AppState, modifier: Modifier = Modifier) {
             Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
                 Text(current.path.substringAfterLast('/'), color = Af.chatText, fontSize = 14.sp, maxLines = 1)
                 Text(
-                    "${index + 1}/${files.size}  ·  ${current.status.ifBlank { "edit" }}  +$filePlus −$fileMinus",
+                    "${index + 1}/${files.size}  ·  ${current.status.ifBlank { "edit" }}$fileCounts",
                     color = Af.chromeFaint,
                     fontSize = 12.sp,
                     maxLines = 1,
@@ -305,10 +295,11 @@ fun ChangesPane(state: AppState, modifier: Modifier = Modifier) {
             maxLines = 2,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
         )
-        ReviewPicture(state, current.path, Modifier.fillMaxWidth().padding(horizontal = 12.dp))
+        ReviewPicture(state, current, Modifier.fillMaxWidth().padding(horizontal = 12.dp))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
-            val lines = current.patch.lineSequence().filter { it.isNotEmpty() }.take(200).toList()
-            if (lines.isEmpty() && !isReviewImage(current.path)) {
+            val all = current.patch.lineSequence().filter { it.isNotEmpty() }.toList()
+            val lines = all.take(400)
+            if (lines.isEmpty() && !isReviewImage(current)) {
                 Text("No line diff for this file.", color = Af.chromeFaint, fontSize = 13.sp, modifier = Modifier.padding(12.dp))
             }
             lines.forEach { line ->
@@ -318,6 +309,14 @@ fun ChangesPane(state: AppState, modifier: Modifier = Modifier) {
                     color = fg,
                     style = AfMono.copy(fontSize = 12.sp, lineHeight = 16.sp, color = fg),
                     modifier = Modifier.fillMaxWidth().background(bg).padding(horizontal = 12.dp, vertical = 1.dp),
+                )
+            }
+            if (all.size > lines.size) {
+                Text(
+                    "${all.size - lines.size} more lines",
+                    color = Af.chromeFaint,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                 )
             }
         }
@@ -337,11 +336,35 @@ fun ChangesPane(state: AppState, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun ReviewPicture(state: AppState, path: String, modifier: Modifier = Modifier) {
-    if (!isReviewImage(path)) return
+fun FileChangeTitle(files: List<dev.agentfold.app.data.DiffFile>, modifier: Modifier = Modifier) {
+    var plus = 0
+    var minus = 0
+    files.forEach {
+        val (added, removed) = it.changeCounts()
+        plus += added
+        minus += removed
+    }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            if (files.isEmpty()) "Files changed" else "Files changed ${files.size}",
+            color = Af.chromeText,
+            fontSize = 16.sp,
+            maxLines = 1,
+            modifier = Modifier.weight(1f),
+        )
+        if (plus > 0) Text("+$plus", color = Af.statusOk, fontSize = 13.sp)
+        if (minus > 0) Text(" −$minus", color = Af.statusBad, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun ReviewPicture(state: AppState, file: dev.agentfold.app.data.DiffFile, modifier: Modifier = Modifier) {
+    if (!isReviewImage(file)) return
+    val path = file.path
     var bitmap by remember(path) { mutableStateOf<android.graphics.Bitmap?>(null) }
     LaunchedEffect(path) {
-        val bytes = state.reviewImage(path)
+        val fromDisk = if (isReviewImagePath(path)) state.reviewImage(path) else null
+        val bytes = fromDisk ?: sessionImage(state, path)
         bitmap = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
     }
     val picture = bitmap ?: return
@@ -351,13 +374,24 @@ private fun ReviewPicture(state: AppState, path: String, modifier: Modifier = Mo
         contentScale = ContentScale.Fit,
         modifier = modifier
             .padding(bottom = 8.dp)
-            .heightIn(max = 240.dp)
+            .heightIn(max = 280.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(Af.chromeBg),
     )
 }
 
-private fun isReviewImage(path: String): Boolean {
+private fun sessionImage(state: AppState, path: String): ByteArray? {
+    val ev = state.currentSession?.events?.lastOrNull {
+        it.kind == "image" && it.image.isNotBlank() && (it.command == path || it.text == path)
+    } ?: return null
+    return runCatching { Base64.decode(ev.image, Base64.DEFAULT) }.getOrNull()
+}
+
+private fun isReviewImage(file: dev.agentfold.app.data.DiffFile): Boolean {
+    return file.status == "image" || isReviewImagePath(file.path)
+}
+
+private fun isReviewImagePath(path: String): Boolean {
     val ext = path.substringAfterLast('.', "").lowercase()
     return ext == "png" || ext == "jpg" || ext == "jpeg" || ext == "webp" || ext == "gif"
 }

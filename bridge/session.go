@@ -795,6 +795,9 @@ func (s *SessionStore) UpsertActivity(id string, ev TranscriptEvent, mergeTodos 
 				sess.Preview = ev.Text
 			}
 			sess.UpdatedAt = ev.At
+			if ev.Kind == "image" {
+				syncDiffFiles(sess)
+			}
 			s.saveLocked(sess)
 			return
 		}
@@ -806,6 +809,9 @@ func (s *SessionStore) UpsertActivity(id string, ev TranscriptEvent, mergeTodos 
 		sess.Preview = ev.Text
 	}
 	sess.UpdatedAt = ev.At
+	if ev.Kind == "image" {
+		syncDiffFiles(sess)
+	}
 	s.saveLocked(sess)
 }
 
@@ -908,8 +914,36 @@ func syncDiffFiles(sess *Session) {
 			Removed: ev.Edit.Removed,
 		})
 	}
-	sess.DiffFiles = files
+	sess.DiffFiles = appendImageDiffs(files, sess.Events)
 	stampDiffSummary(sess)
+}
+
+func imageDiffPath(ev TranscriptEvent) string {
+	if ev.Kind != "image" {
+		return ""
+	}
+	if ev.Command != "" {
+		return ev.Command
+	}
+	return ev.Text
+}
+
+func appendImageDiffs(files []DiffFile, events []TranscriptEvent) []DiffFile {
+	seen := map[string]bool{}
+	for _, f := range files {
+		if f.Path != "" {
+			seen[f.Path] = true
+		}
+	}
+	for _, ev := range events {
+		path := imageDiffPath(ev)
+		if path == "" || seen[path] {
+			continue
+		}
+		seen[path] = true
+		files = append(files, DiffFile{Path: path, Status: "image"})
+	}
+	return files
 }
 
 func latestDiffs(files []DiffFile) []DiffFile {
@@ -950,6 +984,7 @@ func stampDiffSummary(sess *Session) {
 	if sess == nil {
 		return
 	}
+	sess.DiffFiles = appendImageDiffs(sess.DiffFiles, sess.Events)
 	files := latestDiffs(sess.DiffFiles)
 	sess.Changes = len(files)
 	sess.Added = 0

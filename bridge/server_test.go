@@ -17,6 +17,13 @@ func TestLoopbackHealthWithoutToken(t *testing.T) {
 	if rr.Code != http.StatusOK {
 		t.Fatalf("code=%d body=%s", rr.Code, rr.Body.String())
 	}
+	var health map[string]any
+	if err := json.Unmarshal(rr.Body.Bytes(), &health); err != nil {
+		t.Fatal(err)
+	}
+	if health["agentLoggedIn"] != false || health["agentLoginKnown"] != true || health["mock"] != true {
+		t.Fatalf("health=%v", health)
+	}
 }
 
 func TestHealthUnauthorized(t *testing.T) {
