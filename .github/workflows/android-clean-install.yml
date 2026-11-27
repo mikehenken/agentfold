@@ -31,7 +31,7 @@ jobs:
           java-version: "17"
           cache: gradle
           cache-dependency-path: apps/android/**/*.gradle*
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
       - name: Install compile SDK
         run: sdkmanager --install "platforms;android-36" "build-tools;36.0.0"
       - name: Assemble debug APK
