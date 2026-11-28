@@ -90,12 +90,18 @@ import androidx.compose.ui.window.Dialog
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
+import com.mikepenz.markdown.model.ReferenceLinkHandlerImpl
 import dev.agentfold.app.AppState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import org.intellij.markdown.flavours.gfm.GFMFlavourDescriptor
+import org.intellij.markdown.parser.MarkdownParser
 import dev.agentfold.app.data.AskAnswer
 import dev.agentfold.app.data.AskChoice
 import dev.agentfold.app.data.Attachment
 import dev.agentfold.app.data.ClientPrompt
+import dev.agentfold.app.data.DiffLine
 import dev.agentfold.app.data.ComposerDraft
 import dev.agentfold.app.data.FileEdit
 import dev.agentfold.app.data.CatalogItem
@@ -157,6 +163,88 @@ fun foldForDisplay(events: List<TranscriptEvent>): List<TranscriptEvent> {
 private sealed class ChatRow {
     data class Bubble(val ev: TranscriptEvent) : ChatRow()
     data class Work(val events: List<TranscriptEvent>) : ChatRow()
+}
+
+private data class EventStamp(val value: Long, val heavy: Boolean)
+
+private class EventStamps {
+    private var ref: List<TranscriptEvent>? = null
+    private var stamp: EventStamp = EventStamp(0L, false)
+    fun of(events: List<TranscriptEvent>): EventStamp {
+        if (events === ref) return stamp
+        ref = events
+        stamp = eventStamp(events)
+        return stamp
+    }
+}
+
+private class FoldCache {
+    private val stored = HashMap<String, Pair<Long, List<ChatRow>>>()
+    private val order = mutableListOf<String>()
+    fun get(id: String, sig: Long): List<ChatRow>? = stored[id]?.takeIf { it.first == sig }?.second
+    fun peek(id: String): List<ChatRow>? = stored[id]?.second
+    fun put(id: String, sig: Long, rows: List<ChatRow>) {
+        stored[id] = sig to rows
+        order.remove(id)
+        order += id
+        while (order.size > 5) stored.remove(order.removeAt(0))
+    }
+}
+
+private data class ReadyRows(val id: String, val sig: Long, val rows: List<ChatRow>)
+
+private fun eventStamp(events: List<TranscriptEvent>): EventStamp {
+    var h = -3750763034362895579L
+    var chars = 0
+    h = mix(h, events.size)
+    for (e in events) {
+        chars += e.text.length + e.output.length + e.command.length
+        h = mix(h, e.type.hashCode())
+        h = mix(h, e.kind.hashCode())
+        h = mix(h, e.status.hashCode())
+        h = mix(h, e.toolId.hashCode())
+        h = mixText(h, e.text)
+        h = mixText(h, e.output)
+        h = mixText(h, e.command)
+        h = mix(h, e.todos.size)
+        h = mix(h, e.attachments.size)
+        h = mix(h, e.image.length)
+        h = mix(h, e.edit?.added ?: 0)
+        h = mix(h, e.edit?.removed ?: 0)
+        h = mix(h, e.edit?.lines?.size ?: 0)
+    }
+    return EventStamp(h, events.size > 2_500 || chars > 400_000)
+}
+
+private fun mix(h: Long, v: Int): Long {
+    var x = h xor (v.toLong() and 0xffffffffL)
+    x *= 0x100000001b3L
+    return x
+}
+
+private fun mixText(h: Long, text: String): Long {
+    var x = mix(h, text.length)
+    var i = 0
+    while (i < text.length) {
+        x = mix(x, text[i].code)
+        i += 64
+    }
+    if (text.isNotEmpty()) x = mix(x, text[text.lastIndex].code)
+    return x
+}
+
+private fun workStamp(events: List<TranscriptEvent>): Long {
+    var h = -3750763034362895579L
+    h = mix(h, events.size)
+    for (e in events) {
+        h = mix(h, e.kind.hashCode())
+        h = mix(h, e.status.hashCode())
+        h = mix(h, e.text.length)
+        h = mix(h, e.output.length)
+        h = mix(h, e.edit?.added ?: 0)
+        h = mix(h, e.edit?.removed ?: 0)
+    }
+    return h
 }
 
 private fun groupTranscript(events: List<TranscriptEvent>): List<ChatRow> {
@@ -245,32 +333,55 @@ private fun summarizeWork(events: List<TranscriptEvent>): WorkSummary {
 
 @Composable
 fun ChatTranscript(session: SessionDetail?, state: AppState, modifier: Modifier = Modifier) {
-    key(session?.id ?: "none") {
-        TranscriptList(session, state, modifier)
-    }
+    TranscriptList(session, state, modifier)
 }
 
 @Composable
 private fun TranscriptList(session: SessionDetail?, state: AppState, modifier: Modifier = Modifier) {
-    val rows = remember(session?.events, session?.status) {
-        groupTranscript(session?.events.orEmpty())
+    val sessionId = session?.id ?: "none"
+    val events = session?.events.orEmpty()
+    val stamps = remember { EventStamps() }
+    val foldCache = remember { FoldCache() }
+    val stamp = stamps.of(events)
+    val inline = remember(sessionId, stamp.value) {
+        val hit = foldCache.get(sessionId, stamp.value)
+        when {
+            hit != null -> hit
+            stamp.heavy -> null
+            else -> groupTranscript(events).also { foldCache.put(sessionId, stamp.value, it) }
+        }
     }
-    val listState = rememberLazyListState()
+    var ready by remember { mutableStateOf(ReadyRows("", 0L, emptyList())) }
+    LaunchedEffect(sessionId, stamp.value) {
+        val hit = foldCache.get(sessionId, stamp.value)
+        val grouped = when {
+            hit != null -> hit
+            stamp.heavy -> withContext(Dispatchers.Default) { groupTranscript(events) }
+            else -> groupTranscript(events)
+        }
+        if (hit == null) foldCache.put(sessionId, stamp.value, grouped)
+        ready = ReadyRows(sessionId, stamp.value, grouped)
+    }
+    val rows = inline ?: when {
+        ready.id == sessionId && (ready.sig == stamp.value || ready.rows.isNotEmpty()) -> ready.rows
+        else -> foldCache.peek(sessionId).orEmpty()
+    }
+    val listState = key(sessionId) { rememberLazyListState() }
     val pending = session?.permissions.orEmpty().filter { it.outcome.isEmpty() }
         val asks = session?.prompts.orEmpty().filter { it.outcome.isEmpty() }
     val working = session?.status == "running" || session?.live == true
     val lastIsWork = rows.lastOrNull() is ChatRow.Work
     val showWorking = working && !lastIsWork
-    var openWork by remember { mutableStateOf<List<TranscriptEvent>?>(null) }
+    var openWork by remember(sessionId) { mutableStateOf<List<TranscriptEvent>?>(null) }
     val tailSig = when (val t = rows.lastOrNull()) {
         is ChatRow.Bubble -> "${t.ev.type}:${t.ev.text.length}"
         is ChatRow.Work -> "${t.events.size}:${t.events.lastOrNull()?.status}:${t.events.lastOrNull()?.text?.length}"
         null -> ""
     }
     // Index 0 is the newest row. Follow it until the reader drags away.
-    var stick by remember { mutableStateOf(true) }
-    var userDrag by remember { mutableStateOf(false) }
-    val tailGuard = remember {
+    var stick by remember(sessionId) { mutableStateOf(true) }
+    var userDrag by remember(sessionId) { mutableStateOf(false) }
+    val tailGuard = remember(sessionId) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (source == NestedScrollSource.UserInput) userDrag = true
@@ -349,14 +460,20 @@ private fun TranscriptList(session: SessionDetail?, state: AppState, modifier: M
                 }
             }
         }
-        items(rows.size, key = { i ->
-            val dataIndex = rows.lastIndex - i
-            val row = rows[dataIndex]
-            when (row) {
-                is ChatRow.Bubble -> "${session?.id}-b-$dataIndex-${row.ev.type}"
-                is ChatRow.Work -> "${session?.id}-w-$dataIndex"
-            }
-        }) { i ->
+        items(
+            count = rows.size,
+            key = { i ->
+                val dataIndex = rows.lastIndex - i
+                val row = rows[dataIndex]
+                when (row) {
+                    is ChatRow.Bubble -> "$sessionId-b-$dataIndex-${row.ev.type}"
+                    is ChatRow.Work -> "$sessionId-w-$dataIndex"
+                }
+            },
+            contentType = { i ->
+                if (rows[rows.lastIndex - i] is ChatRow.Bubble) "bubble" else "work"
+            },
+        ) { i ->
             val row = rows[rows.lastIndex - i]
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Box(Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
@@ -451,7 +568,7 @@ fun MessageBubble(ev: TranscriptEvent) {
 
 @Composable
 private fun AssistantBody(text: String) {
-    val parts = splitFencedCode(text)
+    val parts = remember(text) { splitFencedCode(text) }
     if (parts.none { it.second }) {
         ChatMarkdown(text)
         return
@@ -464,21 +581,30 @@ private fun AssistantBody(text: String) {
 
 @Composable
 internal fun ChatMarkdown(text: String) {
+    // Parser, flavour, and link handler are remember-keys inside Markdown. New instances reparse.
+    val flavour = remember { GFMFlavourDescriptor() }
+    val parser = remember(flavour) { MarkdownParser(flavour) }
+    val links = remember(text) { ReferenceLinkHandlerImpl() }
+    val colors = markdownColor(
+        text = Af.chatText,
+        codeText = Af.chatText,
+        codeBackground = Af.chromePanel,
+        inlineCodeText = Af.chatText,
+        inlineCodeBackground = Af.chromeSurfaceHi,
+        linkText = Af.accent,
+        dividerColor = Af.chatBorder,
+    )
+    val typography = markdownTypography(
+        text = TextStyle(color = Af.chatText, fontSize = 16.sp, lineHeight = 26.sp),
+        code = AfMono.copy(color = Af.chatText, fontSize = 13.sp, lineHeight = 18.sp),
+    )
     Markdown(
         content = text,
-        colors = markdownColor(
-            text = Af.chatText,
-            codeText = Af.chatText,
-            codeBackground = Af.chromePanel,
-            inlineCodeText = Af.chatText,
-            inlineCodeBackground = Af.chromeSurfaceHi,
-            linkText = Af.accent,
-            dividerColor = Af.chatBorder,
-        ),
-        typography = markdownTypography(
-            text = TextStyle(color = Af.chatText, fontSize = 16.sp, lineHeight = 26.sp),
-            code = AfMono.copy(color = Af.chatText, fontSize = 13.sp, lineHeight = 18.sp),
-        ),
+        colors = colors,
+        typography = typography,
+        flavour = flavour,
+        parser = parser,
+        referenceLinkHandler = links,
     )
 }
 
@@ -521,34 +647,7 @@ private fun FileChangeCard(edit: FileEdit) {
                 Text(" −${edit.removed}", color = Af.statusBad, fontSize = 12.sp)
             }
         }
-        if (open) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 320.dp)
-                    .verticalScroll(rememberScrollState())
-                    .padding(bottom = 8.dp),
-            ) {
-                edit.lines.forEach { line ->
-                    val (bg, fg, mark) = when (line.kind) {
-                        "add" -> Triple(Color(0x332E7D4F), Af.statusOk, "+")
-                        "del" -> Triple(Color(0x33A34B42), Af.statusBad, "−")
-                        "more" -> Triple(Color.Transparent, Af.chromeFaint, "…")
-                        else -> Triple(Color.Transparent, Af.chatMuted, " ")
-                    }
-                    Text(
-                        "$mark ${line.text}",
-                        color = fg,
-                        style = AfMono.copy(fontSize = 12.sp, lineHeight = 16.sp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(bg)
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 10.dp, vertical = 1.dp),
-                    )
-                }
-            }
-        }
+        if (open) DiffLines(edit)
     }
 }
 
@@ -575,7 +674,8 @@ private fun WorkingRow(hint: String) {
 
 @Composable
 private fun WorkLine(events: List<TranscriptEvent>, live: Boolean, onOpen: () -> Unit) {
-    val summary = summarizeWork(events)
+    val stamp = workStamp(events)
+    val summary = remember(stamp) { summarizeWork(events) }
     Row(
         Modifier
             .fillMaxWidth()
@@ -602,7 +702,7 @@ private fun WorkLine(events: List<TranscriptEvent>, live: Boolean, onOpen: () ->
 
 @Composable
 private fun WorkDialog(events: List<TranscriptEvent>, onOpenChild: (String) -> Unit, onClose: () -> Unit) {
-    val summary = summarizeWork(events)
+    val summary = remember(workStamp(events)) { summarizeWork(events) }
     Dialog(onDismissRequest = onClose) {
         Column(
             Modifier
@@ -1146,9 +1246,49 @@ private fun TraceBlock(ev: TranscriptEvent) {
     }
 }
 
+private data class PaintedLine(val bg: Color, val fg: Color, val mark: String, val text: String)
+
+private fun paintDiffLines(lines: List<DiffLine>): List<PaintedLine> = lines.map { line ->
+    val (bg, fg, mark) = when (line.kind) {
+        "add" -> Triple(Color(0x332E7D4F), Af.statusOk, "+")
+        "del" -> Triple(Color(0x33A34B42), Af.statusBad, "−")
+        "more" -> Triple(Color.Transparent, Af.chromeFaint, "…")
+        else -> Triple(Color.Transparent, Af.chatMuted, " ")
+    }
+    PaintedLine(bg, fg, mark, line.text)
+}
+
+@Composable
+private fun DiffLines(edit: FileEdit) {
+    val painted = remember(edit.path, edit.added, edit.removed, edit.lines) { paintDiffLines(edit.lines) }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(max = 320.dp)
+            .verticalScroll(rememberScrollState())
+            .padding(bottom = 8.dp),
+    ) {
+        painted.forEach { line -> DiffLineRow(line) }
+    }
+}
+
+@Composable
+private fun DiffLineRow(line: PaintedLine) {
+    Text(
+        "${line.mark} ${line.text}",
+        color = line.fg,
+        style = AfMono.copy(fontSize = 12.sp, lineHeight = 16.sp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(line.bg)
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 10.dp, vertical = 1.dp),
+    )
+}
+
 @Composable
 private fun CodeBlock(code: String) {
-    val body = code.trimEnd()
+    val body = remember(code) { code.trimEnd() }
     if (body.isEmpty()) return
     Box(
         Modifier

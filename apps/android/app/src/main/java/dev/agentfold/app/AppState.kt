@@ -87,6 +87,7 @@ class AppState(context: Context) {
     private var nextBridgeTry = 0L
     private var openJob: Job? = null
     private var wantedId: String? = null
+    private val sessionCache = mutableMapOf<String, SessionDetail>()
     private var shellPoll: Job? = null
     private val shellNext = mutableMapOf<String, Int>()
     private val shellIo = Mutex()
@@ -518,10 +519,10 @@ class AppState(context: Context) {
     fun summarizeSession() {
         val id = currentSession?.id?.takeIf { it.isNotEmpty() } ?: return
         val text = "Summarize this session. Keep the recap short: decisions, paths, and unfinished work."
-        currentSession = currentSession?.copy(
+        currentSession?.copy(
             status = "running",
             events = currentSession?.events.orEmpty() + TranscriptEvent(type = "user", text = text),
-        )
+        )?.let { showSession(it) }
         scope.launch {
             try {
                 client().summarize(id)
@@ -534,11 +535,10 @@ class AppState(context: Context) {
 
     fun setMultitask(on: Boolean) {
         val id = currentSession?.id?.takeIf { it.isNotEmpty() } ?: return
-        currentSession = currentSession?.copy(multitask = on)
+        currentSession?.copy(multitask = on)?.let { showSession(it) }
         scope.launch {
             try {
-                val detail = client().updateSettings(id, multitask = on)
-                if (wantedId == id) currentSession = detail
+                adoptDetail(id, client().updateSettings(id, multitask = on))
             } catch (e: Exception) {
                 error = e.message
             }
@@ -555,8 +555,7 @@ class AppState(context: Context) {
         addingFolder = false
         scope.launch {
             try {
-                val detail = client().updateSettings(id, addDir = path)
-                if (wantedId == id) currentSession = detail
+                adoptDetail(id, client().updateSettings(id, addDir = path))
             } catch (e: Exception) {
                 error = e.message
             }
@@ -599,16 +598,17 @@ class AppState(context: Context) {
     fun setControls(mode: String = "", model: String = "", approval: String = "") {
         val cur = currentSession ?: return
         if (cur.id.isEmpty()) return
-        currentSession = cur.copy(
-            mode = mode.ifBlank { cur.mode },
-            model = model.ifBlank { cur.model },
-            approval = approval.ifBlank { cur.approval },
+        showSession(
+            cur.copy(
+                mode = mode.ifBlank { cur.mode },
+                model = model.ifBlank { cur.model },
+                approval = approval.ifBlank { cur.approval },
+            ),
         )
         val id = cur.id
         scope.launch {
             try {
-                val detail = client().updateSettings(id, mode, model, approval)
-                if (wantedId == id) currentSession = detail
+                adoptDetail(id, client().updateSettings(id, mode, model, approval))
             } catch (e: Exception) {
                 error = e.message
             }
@@ -620,12 +620,14 @@ class AppState(context: Context) {
         scope.launch {
             try {
                 client().deleteSession(id)
+                sessionCache.remove(id)
                 if (wantedId == id || currentSession?.id == id) {
                     wantedId = null
                     openJob?.cancel()
                     followJobs[id]?.cancel()
                     currentSession = null
                 }
+                paintSig.remove(id)
                 refresh()
             } catch (e: Exception) {
                 error = e.message
@@ -644,7 +646,7 @@ class AppState(context: Context) {
                     followJobs[id]?.cancel()
                     currentSession = null
                 } else if (!archived && currentSession?.id == id) {
-                    currentSession = currentSession?.copy(archived = false)
+                    currentSession?.copy(archived = false)?.let { showSession(it) }
                 }
                 refresh()
             } catch (e: Exception) {
@@ -708,27 +710,28 @@ class AppState(context: Context) {
         } else if (tool.isNotEmpty()) {
             sessionTool = tool
         }
+        val leaving = currentSession
+        if (leaving != null && leaving.id != id) rememberIfRicher(leaving)
         wantedId = id
         openJob?.cancel()
-        val known = sessions.firstOrNull { it.id == id } ?: archivedSessions.firstOrNull { it.id == id }
-        if (known != null) {
-            currentSession = SessionDetail(
-                id = known.id,
-                hostId = known.hostId,
-                cwd = known.cwd,
-                mode = known.mode,
-                status = known.status,
-                title = known.title,
-                preview = known.preview,
-                archived = known.archived,
-            )
+        for ((other, job) in followJobs) {
+            if (other == id) continue
+            val cached = sessionCache[other]
+            val busy = cached?.status == "running" || cached?.status == "needs_you"
+            if (!busy && queueFor(other).isEmpty()) job.cancel()
+        }
+        val visible = currentSession
+        if (visible?.id != id) {
+            val cached = sessionCache[id]
+            val known = sessions.firstOrNull { it.id == id } ?: archivedSessions.firstOrNull { it.id == id }
+            currentSession = cached ?: if (known != null) sessionFromRow(known) else SessionDetail(id = id)
         }
         streamingText = ""
         openJob = scope.launch {
             try {
                 val detail = client().getSession(id)
                 if (!isActive || wantedId != id || detail.id != id) return@launch
-                currentSession = detail
+                adoptDetail(id, detail)
                 rememberDiffs(id, client().diff(id))
                 if (!isActive || wantedId != id) return@launch
                 gitStatus = client().git(id)
@@ -743,13 +746,69 @@ class AppState(context: Context) {
         }
     }
 
+    private fun rememberSession(detail: SessionDetail) {
+        if (detail.id.isEmpty()) return
+        sessionCache[detail.id] = detail
+    }
+
+    private fun rememberIfRicher(detail: SessionDetail) {
+        if (detail.id.isEmpty()) return
+        val prev = sessionCache[detail.id]
+        if (prev == null || detail.events.size >= prev.events.size) rememberSession(detail)
+    }
+
+    private fun showSession(detail: SessionDetail) {
+        rememberSession(detail)
+        currentSession = detail
+    }
+
+    private val paintSig = HashMap<String, String>()
+
+    private fun sessionPaintSig(d: SessionDetail): String {
+        val last = d.events.lastOrNull()
+        val pending = d.permissions.count { it.outcome.isEmpty() }
+        val asks = d.prompts.count { it.outcome.isEmpty() }
+        return "${d.status}|${d.events.size}|${last?.type}|${last?.text?.length}|${last?.output?.length}|${last?.status}|$pending|$asks"
+    }
+
+    private fun adoptDetail(id: String, detail: SessionDetail) {
+        paintSig[id] = sessionPaintSig(detail)
+        if (wantedId == id) {
+            showSession(detail)
+        } else {
+            rememberIfRicher(detail)
+        }
+    }
+
+    private fun sessionFromRow(known: SessionSummary): SessionDetail {
+        val text = known.preview.trim()
+        val events = if (text.isEmpty()) {
+            emptyList()
+        } else {
+            listOf(TranscriptEvent(type = "assistant", text = text))
+        }
+        return SessionDetail(
+            id = known.id,
+            hostId = known.hostId,
+            cwd = known.cwd,
+            mode = known.mode,
+            status = known.status,
+            title = known.title,
+            preview = known.preview,
+            live = known.live,
+            archived = known.archived,
+            events = events,
+            children = known.children,
+        )
+    }
+
     private fun followSession(id: String) {
         if (followJobs[id]?.isActive == true) return
         followJobs[id] = scope.launch {
             try {
                 var ticks = 0
                 while (isActive) {
-                    delay(if (ticks < 8) 300 else 800)
+                    delay(if (ticks < 4) 500 else 1500)
                     ticks++
                     val detail = try {
                         client().getSession(id)
@@ -760,23 +819,24 @@ class AppState(context: Context) {
                         continue
                     }
                     if (!isActive || detail.id != id) return@launch
-                    if (wantedId == id) {
-                        currentSession = detail
+                    val changed = paintSig[id] != sessionPaintSig(detail)
+                    if (changed) adoptDetail(id, detail)
+                    if (wantedId == id && changed) {
                         notePerms(detail)
                         notePrompts(detail)
-                        if (ticks % 6 == 0 || detail.status != "running") {
-                            runCatching { rememberDiffs(id, client().diff(id)) }
-                        }
                     }
                     if (detail.status == "dropped" && wantedId != id) return@launch
                     val still = detail.status == "running" || detail.status == "needs_you"
+                    if (wantedId == id && still && ticks % 4 == 0) {
+                        runCatching { rememberDiffs(id, client().diff(id)) }
+                    }
                     if (still) continue
                     val next = queues[id].orEmpty().firstOrNull()
                     if (next != null) {
                         try {
                             client().prompt(id, next.text, next.attachmentsJson, false)
                             dropQueued(id, next)
-                            if (wantedId == id) currentSession = currentSession?.copy(status = "running")
+                            if (wantedId == id) currentSession?.copy(status = "running")?.let { showSession(it) }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
@@ -785,7 +845,6 @@ class AppState(context: Context) {
                         }
                         continue
                     }
-                    if (wantedId == id) continue
                     return@launch
                 }
             } finally {
@@ -835,9 +894,11 @@ class AppState(context: Context) {
         wantedId = id
         currentSession?.let { cur ->
             if (cur.id == id) {
-                currentSession = cur.copy(
-                    status = "running",
-                    events = cur.events + TranscriptEvent(type = "user", text = text),
+                showSession(
+                    cur.copy(
+                        status = "running",
+                        events = cur.events + TranscriptEvent(type = "user", text = text),
+                    ),
                 )
             }
         }
@@ -1011,7 +1072,7 @@ class AppState(context: Context) {
 
     fun resumeDropped() {
         val id = currentSession?.id?.takeIf { it.isNotEmpty() } ?: return
-        currentSession = currentSession?.copy(status = "running")
+        currentSession?.copy(status = "running")?.let { showSession(it) }
         scope.launch {
             try {
                 client().resume(id)

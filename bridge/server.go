@@ -246,15 +246,20 @@ func (s *Server) sessionRoutes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := parts[0]
-	if s.Store.Get(id) == nil {
+	if len(parts) == 1 && r.Method == http.MethodGet {
+		sess := s.Store.CopyRecent(id, 160)
+		if sess == nil {
+			http.NotFound(w, r)
+			return
+		}
+		writeJSON(w, forClient(sess))
+		return
+	}
+	if !s.Store.Has(id) {
 		http.NotFound(w, r)
 		return
 	}
 	if len(parts) == 1 {
-		if r.Method == http.MethodGet {
-			writeJSON(w, forClient(s.Store.Get(id)))
-			return
-		}
 		http.Error(w, "method", 405)
 		return
 	}
@@ -1047,6 +1052,5 @@ func (s *Server) publish(id string, payload any) {
 func writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
 	_ = enc.Encode(v)
 }

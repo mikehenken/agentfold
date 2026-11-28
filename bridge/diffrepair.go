@@ -191,7 +191,14 @@ type patchEntry struct {
 	ok    bool
 }
 
+// numstatHook, when set, replaces the git numstat lookup. Tests use it to
+// prove a chat open does not ask git again. Production leaves it nil.
+var numstatHook func(cwd string) (map[string][2]int, bool)
+
 func cachedNumstat(cwd string) (map[string][2]int, bool) {
+	if numstatHook != nil {
+		return numstatHook(cwd)
+	}
 	diffMu.Lock()
 	defer diffMu.Unlock()
 	if e, ok := diffCache[cwd]; ok && time.Since(e.at) < 8*time.Second {

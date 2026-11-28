@@ -329,18 +329,57 @@ func (s *SessionStore) List() []*Session {
 	return out
 }
 
-func (s *SessionStore) Get(id string) *Session {
+func (s *SessionStore) Has(id string) bool {
 	s.mu.RLock()
+	defer s.mu.RUnlock()
+	_, ok := s.byID[id]
+	return ok
+}
+
+// CopyRecent is the open-chat payload. It copies the tail of the transcript
+// instead of the whole saved session, and it does not repair diffs or ask git.
+func (s *SessionStore) CopyRecent(id string, keep int) *Session {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	sess := s.byID[id]
-	var cp *Session
-	if sess != nil {
-		cp = cloneSession(sess)
+	if sess == nil {
+		return nil
 	}
-	s.mu.RUnlock()
+	ev := sess.Events
+	if keep > 0 && len(ev) > keep {
+		ev = ev[len(ev)-keep:]
+	}
+	cp := *sess
+	cp.Events = append([]TranscriptEvent(nil), ev...)
+	cp.Perms = append([]PermissionRequest(nil), sess.Perms...)
+	cp.Prompts = append([]ClientPrompt(nil), sess.Prompts...)
+	cp.ExtraDirs = append([]string(nil), sess.ExtraDirs...)
+	if diffCountsStored(sess) {
+		cp.DiffFiles = nil
+	} else {
+		cp.DiffFiles = append([]DiffFile(nil), sess.DiffFiles...)
+	}
+	return &cp
+}
+
+func (s *SessionStore) Get(id string) *Session {
+	cp := s.copyStored(id)
 	if cp != nil {
 		repairSessionCounts(cp)
 	}
 	return cp
+}
+
+// copyStored is the session as last saved. Opening a chat uses this so a
+// repeat GET does not run git numstat or rebuild a diff that is already counted.
+func (s *SessionStore) copyStored(id string) *Session {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	sess := s.byID[id]
+	if sess == nil {
+		return nil
+	}
+	return cloneSession(sess)
 }
 
 func textOnlyTool(ev TranscriptEvent) bool {
@@ -1088,13 +1127,34 @@ func forClient(s *Session) *Session {
 				e.Edit = &trimmed
 			} else {
 				editsKept++
+				e.Edit = capEditLines(e.Edit, 80)
 			}
 		}
 	}
 	cp.Events = ev
-	stampDiffSummary(cp)
-	cp.DiffFiles = nil
+	// Counts are written when the edit is saved. Walking patch text or asking
+	// git again only repeats that work, and the phone reads diffs from /diff.
+	if diffCountsStored(cp) {
+		cp.DiffFiles = nil
+	} else {
+		stampDiffSummary(cp)
+		cp.DiffFiles = nil
+	}
 	return cp
+}
+
+func diffCountsStored(sess *Session) bool {
+	return sess != nil && (sess.Changes != 0 || sess.Added != 0 || sess.Removed != 0)
+}
+
+func capEditLines(ed *FileEdit, max int) *FileEdit {
+	if ed == nil || max < 1 || len(ed.Lines) <= max {
+		return ed
+	}
+	trimmed := *ed
+	extra := len(ed.Lines) - max
+	trimmed.Lines = append(append([]DiffLine(nil), ed.Lines[:max]...), DiffLine{Kind: "more", Text: itoa(extra) + " more lines"})
+	return &trimmed
 }
 
 func cloneSession(s *Session) *Session {

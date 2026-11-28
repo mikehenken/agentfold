@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -125,6 +127,174 @@ func TestDeleteSessionRoute(t *testing.T) {
 	srv.Handler().ServeHTTP(rr, req)
 	if rr.Code != http.StatusNotFound {
 		t.Fatalf("second delete code=%d", rr.Code)
+	}
+}
+
+func TestSecondGetDoesNotRecomputeLargeDiff(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("GIT_CEILING_DIRECTORIES", dir)
+	t.Setenv("AGENTFOLD_CHATS", t.TempDir())
+	t.Cleanup(func() {
+		numstatHook = nil
+		lineDiffHook = nil
+	})
+
+	store := NewSessionStore()
+	created := store.Create("local", dir, "agent")
+	lines := make([]DiffLine, 90)
+	for i := range lines {
+		lines[i] = DiffLine{Kind: "add", Text: "alpha"}
+	}
+	store.mu.Lock()
+	sess := store.byID[created.ID]
+	sess.Title = "Stored counts"
+	sess.Added = 12
+	sess.Removed = 4
+	sess.Changes = 1
+	sess.AcpSessionID = "open-test-parent"
+	sess.DiffFiles = []DiffFile{{
+		Path:   "big.go",
+		Status: "modified",
+		Patch:  strings.Repeat("+ PATCHLINE\n", 2500),
+	}}
+	sess.Perms = []PermissionRequest{{ID: "p1", Summary: "Write notes.md"}}
+	sess.Events = []TranscriptEvent{
+		{Type: "edit", Text: "big.go", Edit: &FileEdit{Path: "big.go", Status: "modified", Added: 400, Removed: 400, Lines: lines}},
+		{Type: "tool", Output: strings.Repeat("x", 9000)},
+		{Type: "activity", Kind: "subagent", Text: "Notes worker", ChildSession: "child-1", Status: "generalPurpose"},
+	}
+	store.mu.Unlock()
+
+	srv := NewServer(store, "secret", true)
+	get := func() (Session, []byte) {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, "/v1/sessions/"+created.ID, nil)
+		req.Header.Set("Authorization", "Bearer secret")
+		rr := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(rr, req)
+		if rr.Code != 200 {
+			t.Fatalf("code=%d body=%s", rr.Code, rr.Body.String())
+		}
+		var got Session
+		if err := json.Unmarshal(rr.Body.Bytes(), &got); err != nil {
+			t.Fatal(err)
+		}
+		return got, rr.Body.Bytes()
+	}
+	check := func(got Session, body []byte) {
+		t.Helper()
+		if got.Title != "Stored counts" || got.Added != 12 || got.Removed != 4 || got.Changes != 1 {
+			t.Fatalf("counts title=%q added=%d removed=%d changes=%d", got.Title, got.Added, got.Removed, got.Changes)
+		}
+		if bytes.Contains(body, []byte("PATCHLINE")) {
+			t.Fatal("open payload included the diff patch")
+		}
+		var raw map[string]json.RawMessage
+		if err := json.Unmarshal(body, &raw); err != nil {
+			t.Fatal(err)
+		}
+		for _, key := range []string{"events", "permissions", "children", "title", "added", "removed", "changes"} {
+			if _, ok := raw[key]; !ok {
+				t.Fatalf("missing %s", key)
+			}
+		}
+		if len(got.Perms) != 1 || got.Perms[0].Summary != "Write notes.md" {
+			t.Fatalf("permissions %+v", got.Perms)
+		}
+		if len(got.Children) != 1 || got.Children[0].ID != "child-1" || got.Children[0].Title != "Notes worker" {
+			t.Fatalf("children %+v", got.Children)
+		}
+		var edit *FileEdit
+		var output string
+		for i := range got.Events {
+			ev := &got.Events[i]
+			if ev.Edit != nil {
+				edit = ev.Edit
+			}
+			if ev.Type == "tool" {
+				output = ev.Output
+			}
+		}
+		if edit == nil || edit.Added != 400 || edit.Removed != 400 {
+			t.Fatalf("edit recomputed: %+v", edit)
+		}
+		if len(edit.Lines) == 0 || len(edit.Lines) >= 90 {
+			t.Fatalf("edit lines=%d", len(edit.Lines))
+		}
+		if len(output) != 8000 {
+			t.Fatalf("output len=%d", len(output))
+		}
+	}
+
+	first, firstBody := get()
+	check(first, firstBody)
+
+	recomputed := ""
+	numstatHook = func(string) (map[string][2]int, bool) {
+		recomputed = "numstat"
+		return map[string][2]int{"big.go": {0, 0}}, true
+	}
+	lineDiffHook = func([]string, []string) ([]DiffLine, int, int) {
+		recomputed = "lineDiff"
+		return nil, 0, 0
+	}
+	second, secondBody := get()
+	if recomputed != "" {
+		t.Fatalf("second GET recomputed %s", recomputed)
+	}
+	check(second, secondBody)
+}
+
+func TestListKeepsDiffCountsWhenGitFails(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("GIT_CEILING_DIRECTORIES", dir)
+	t.Setenv("AGENTFOLD_CHATS", t.TempDir())
+	store := NewSessionStore()
+	healthy := store.Create("local", dir, "agent")
+	inflated := store.Create("local", dir, "agent")
+	lines := make([]DiffLine, 80)
+	for i := range lines {
+		lines[i] = DiffLine{Kind: "add", Text: "alpha"}
+	}
+	store.mu.Lock()
+	keep := store.byID[healthy.ID]
+	keep.Added = 5
+	keep.Removed = 2
+	keep.Changes = 1
+	keep.DiffFiles = []DiffFile{{Path: "notes.go", Status: "modified", Added: 5, Removed: 2, Patch: "+a\n-b\n"}}
+	bad := store.byID[inflated.ID]
+	bad.Added = 1059
+	bad.Removed = 1058
+	bad.Changes = 1
+	bad.Events = []TranscriptEvent{{
+		Type: "edit",
+		Edit: &FileEdit{Path: filepath.Join(dir, "inflated.go"), Status: "modified", Added: 1059, Removed: 1058, Lines: lines},
+	}}
+	store.mu.Unlock()
+
+	srv := NewServer(store, "secret", true)
+	req := httptest.NewRequest(http.MethodGet, "/v1/sessions", nil)
+	req.Header.Set("Authorization", "Bearer secret")
+	rr := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rr, req)
+	if rr.Code != 200 {
+		t.Fatalf("code=%d body=%s", rr.Code, rr.Body.String())
+	}
+	var list []Session
+	if err := json.Unmarshal(rr.Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]Session{}
+	for _, sess := range list {
+		got[sess.ID] = sess
+	}
+	h := got[healthy.ID]
+	if h.Added != 5 || h.Removed != 2 || h.Changes != 1 {
+		t.Fatalf("healthy +%d −%d changes %d", h.Added, h.Removed, h.Changes)
+	}
+	inf := got[inflated.ID]
+	if inf.Added != 1 || inf.Removed != 0 || inf.Changes != 1 {
+		t.Fatalf("git failure zeroed inflated counts +%d −%d changes %d", inf.Added, inf.Removed, inf.Changes)
 	}
 }
 

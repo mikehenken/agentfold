@@ -70,7 +70,14 @@ func splitLines(s string) []string {
 	return parts
 }
 
+// lineDiffHook, when set, replaces the line diff. Tests use it to prove a
+// chat open does not rebuild a large diff. Production leaves it nil.
+var lineDiffHook func(a, b []string) ([]DiffLine, int, int)
+
 func lineDiff(a, b []string) (lines []DiffLine, added, removed int) {
+	if lineDiffHook != nil {
+		return lineDiffHook(a, b)
+	}
 	prefix := 0
 	for prefix < len(a) && prefix < len(b) && a[prefix] == b[prefix] {
 		prefix++

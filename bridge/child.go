@@ -162,7 +162,7 @@ func cachedSubagents() []childInfo {
 	root := cursorChatsRoot()
 	childScanMu.Lock()
 	defer childScanMu.Unlock()
-	if childScanRoot == root && time.Since(childScanAt) < 3*time.Second {
+	if childScanRoot == root && time.Since(childScanAt) < 30*time.Second {
 		return childScan
 	}
 	childScan = scanSubagents(root)
