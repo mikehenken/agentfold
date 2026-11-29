@@ -749,6 +749,29 @@ class AppState(context: Context) {
         }
     }
 
+    /** Background timestamp refresh. Keeps the rows already on screen if the fetch fails. */
+    fun refreshChildren(parentId: String) {
+        if (parentId.isBlank()) return
+        scope.launch {
+            val children = try {
+                client().getSession(parentId).takeIf { it.id == parentId }?.children
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            if (!isActive || children == null) return@launch
+            sessions = sessions.map { if (it.id == parentId) it.copy(children = children) else it }
+            archivedSessions = archivedSessions.map { if (it.id == parentId) it.copy(children = children) else it }
+            sessionCache[parentId]?.takeIf { it.id == parentId }?.let { cached ->
+                sessionCache[parentId] = cached.copy(children = children)
+            }
+            currentSession?.takeIf { it.id == parentId }?.let { open ->
+                currentSession = open.copy(children = children)
+            }
+        }
+    }
+
     fun openChild(childId: String, parentId: String = "") {
         val parent = parentId.ifBlank { currentSession?.id.orEmpty() }
         if (parent.isBlank() || childId.isBlank()) return
@@ -797,6 +820,11 @@ class AppState(context: Context) {
                 val detail = client().getSession(id)
                 if (!isActive || wantedId != id || detail.id != id) return@launch
                 adoptDetail(id, detail)
+                if (detail.children.isNotEmpty()) {
+                    sessions = sessions.map { if (it.id == id) it.copy(children = detail.children) else it }
+                    archivedSessions = archivedSessions.map { if (it.id == id) it.copy(children = detail.children) else it }
+                    if (detail.children.any { it.updatedAt.isBlank() }) refreshChildren(id)
+                }
                 rememberDiffs(id, client().diff(id))
                 if (!isActive || wantedId != id) return@launch
                 gitStatus = client().git(id)

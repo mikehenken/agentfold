@@ -261,7 +261,7 @@ class BridgeClient(
             val id = c.optString("id")
             val title = c.optString("title")
             if (id.isBlank() && title.isBlank()) continue
-            add(ChildSession(id, title, c.optString("type")))
+            add(ChildSession(id, title, c.optString("type"), c.optString("updatedAt")))
         }
     }
 

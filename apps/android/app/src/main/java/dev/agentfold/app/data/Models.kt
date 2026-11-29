@@ -91,6 +91,7 @@ data class ChildSession(
     val id: String,
     val title: String = "",
     val type: String = "",
+    val updatedAt: String = "",
 )
 
 data class PermOption(

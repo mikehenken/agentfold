@@ -106,9 +106,10 @@ type Session struct {
 }
 
 type ChildRef struct {
-	ID    string `json:"id"`
-	Title string `json:"title"`
-	Type  string `json:"type,omitempty"`
+	ID        string    `json:"id"`
+	Title     string    `json:"title"`
+	Type      string    `json:"type,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt,omitempty,omitzero"`
 }
 
 type DiffFile struct {

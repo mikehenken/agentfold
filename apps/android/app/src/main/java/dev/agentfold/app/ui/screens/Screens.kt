@@ -93,6 +93,7 @@ import java.io.ByteArrayOutputStream
 import kotlin.math.min
 import kotlin.math.roundToInt
 import dev.agentfold.app.AppState
+import dev.agentfold.app.data.ChildSession
 import dev.agentfold.app.data.DirEntry
 import dev.agentfold.app.data.HostProfile
 import dev.agentfold.app.data.SessionSummary
@@ -307,6 +308,7 @@ fun SessionSidebar(
                     onClick = { onOpen(s.id) },
                     onReview = { onOpenReview(s.id) },
                     onOpenChild = { childId -> state.openChild(childId, s.id) },
+                    onRefreshChildren = { state.refreshChildren(s.id) },
                     onArchive = { state.setArchived(s.id, true) },
                     onDelete = { state.deleteSession(s.id) },
                 )
@@ -334,6 +336,7 @@ fun SessionSidebar(
                             onClick = { onOpen(s.id) },
                             onReview = { onOpenReview(s.id) },
                             onOpenChild = { childId -> state.openChild(childId, s.id) },
+                            onRefreshChildren = { state.refreshChildren(s.id) },
                             onArchive = { state.setArchived(s.id, false) },
                             onDelete = { state.deleteSession(s.id) },
                         )
@@ -367,6 +370,7 @@ private fun SidebarSessionRow(
     onClick: () -> Unit,
     onReview: () -> Unit,
     onOpenChild: (String) -> Unit,
+    onRefreshChildren: () -> Unit,
     onArchive: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -427,8 +431,10 @@ private fun SidebarSessionRow(
                     .semantics { contentDescription = if (open) "Hide subagents" else "Show subagents" },
             )
             if (open) {
-                s.children.forEach { child ->
+                LaunchedEffect(s.id) { onRefreshChildren() }
+                childrenNewestFirst(s.children).forEach { child ->
                     val name = child.title.ifBlank { "Subagent" }
+                    val age = relativeAge(child.updatedAt)
                     Row(
                         Modifier.padding(top = 4.dp, start = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -443,7 +449,10 @@ private fun SidebarSessionRow(
                                 .clip(RoundedCornerShape(8.dp))
                                 .then(
                                     if (child.id.isNotBlank()) {
-                                        Modifier.clickable { onOpenChild(child.id) }
+                                        Modifier.clickable {
+                                            onRefreshChildren()
+                                            onOpenChild(child.id)
+                                        }
                                     } else {
                                         Modifier
                                     },
@@ -453,6 +462,15 @@ private fun SidebarSessionRow(
                                     contentDescription = if (child.id.isNotBlank()) "Open subagent $name" else name
                                 },
                         )
+                        if (age.isNotBlank()) {
+                            Text(
+                                age,
+                                color = Af.chromeFaint,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                modifier = Modifier.padding(start = 6.dp),
+                            )
+                        }
                         if (child.type == "in_progress") {
                             Text(
                                 "Running",
@@ -555,6 +573,18 @@ fun EmptyChat(onNew: () -> Unit, onMenu: (() -> Unit)? = null) {
                     .semantics { contentDescription = "New session" },
             )
         }
+    }
+}
+
+private fun childrenNewestFirst(children: List<ChildSession>): List<ChildSession> =
+    children.sortedByDescending { childUpdatedMillis(it.updatedAt) }
+
+private fun childUpdatedMillis(iso: String): Long {
+    if (iso.isBlank()) return Long.MIN_VALUE
+    return try {
+        java.time.Instant.parse(iso).toEpochMilli()
+    } catch (_: Exception) {
+        Long.MIN_VALUE
     }
 }
 

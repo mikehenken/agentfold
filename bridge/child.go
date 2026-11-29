@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -20,13 +21,14 @@ var (
 )
 
 type childInfo struct {
-	ID     string
-	Title  string
-	Type   string
-	Parent string
-	Tool   string
-	Dir    string
-	Cwd    string
+	ID        string
+	Title     string
+	Type      string
+	Parent    string
+	Tool      string
+	Dir       string
+	Cwd       string
+	UpdatedAt time.Time
 }
 
 func cursorChatsRoot() string {
@@ -69,8 +71,9 @@ func scanSubagents(root string) []childInfo {
 				continue
 			}
 			var meta struct {
-				Cwd        string `json:"cwd"`
-				IsSubagent bool   `json:"isSubagent"`
+				Cwd         string `json:"cwd"`
+				IsSubagent  bool   `json:"isSubagent"`
+				UpdatedAtMs int64  `json:"updatedAtMs"`
 			}
 			if json.Unmarshal(metaBytes, &meta) != nil || !meta.IsSubagent {
 				continue
@@ -82,6 +85,9 @@ func scanSubagents(root string) []childInfo {
 			info.ID = chat.Name()
 			info.Dir = dir
 			info.Cwd = meta.Cwd
+			if meta.UpdatedAtMs > 0 {
+				info.UpdatedAt = time.UnixMilli(meta.UpdatedAtMs)
+			}
 			if genericTitle(info.Title, info.Type) {
 				if blobs, err := readRoleBlobs(filepath.Join(dir, "store.db")); err == nil {
 					for _, ev := range TranscriptFromBlobs(blobs) {
@@ -195,7 +201,7 @@ func attachChildren(sess *Session) {
 	kids := childrenOf(parent)
 	refs := make([]ChildRef, 0, len(kids)+4)
 	for _, kid := range kids {
-		refs = append(refs, ChildRef{ID: kid.ID, Title: kid.Title, Type: kid.Type})
+		refs = append(refs, ChildRef{ID: kid.ID, Title: kid.Title, Type: kid.Type, UpdatedAt: kid.UpdatedAt})
 	}
 	for i := range sess.Events {
 		ev := &sess.Events[i]
@@ -219,7 +225,24 @@ func attachChildren(sess *Session) {
 		}
 		refs = append(refs, ChildRef{ID: ev.ChildSession, Title: title, Type: ev.Status})
 	}
+	sortChildrenNewestFirst(refs)
 	sess.Children = refs
+}
+
+// sortChildrenNewestFirst orders by updatedAt descending. Children with no
+// time stay after those with a time, in their existing order.
+func sortChildrenNewestFirst(refs []ChildRef) {
+	sort.SliceStable(refs, func(i, j int) bool {
+		a, b := refs[i].UpdatedAt, refs[j].UpdatedAt
+		aMissing, bMissing := a.IsZero(), b.IsZero()
+		if aMissing != bMissing {
+			return !aMissing
+		}
+		if aMissing {
+			return false
+		}
+		return a.After(b)
+	})
 }
 
 func subagentListed(ev *TranscriptEvent, kids []childInfo) bool {
