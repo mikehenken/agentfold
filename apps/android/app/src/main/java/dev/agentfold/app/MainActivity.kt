@@ -73,21 +73,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         state = AppState(this)
-        intent?.getStringExtra("token")?.trim()?.takeIf { it.isNotEmpty() }?.let { tok ->
-            val base = intent.getStringExtra("baseUrl")?.trim().orEmpty()
-                .ifBlank { "http://127.0.0.1:8788" }
-            state.setBridgeToken(tok)
-            state.upsertHost(
-                state.activeHost.copy(
-                    id = "local",
-                    name = "This phone",
-                    kind = "local",
-                    baseUrl = base,
-                    token = tok,
-                )
-            )
-            state.selectHost(state.hosts.list().first { it.id == "local" })
-        }
+        state.applyLaunchIntent(intent)
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
             != PackageManager.PERMISSION_GRANTED
@@ -190,10 +176,10 @@ fun AgentfoldRoot(state: AppState) {
                 if (id == Dest.Review) {
                     pane = Dest.Inbox
                     state.openReview()
-                    scope.launch { drawerState.close() }
                 } else {
                     pane = id
                 }
+                if (!wide) scope.launch { drawerState.close() }
             },
             onOpen = { id ->
                 state.openSession(id)

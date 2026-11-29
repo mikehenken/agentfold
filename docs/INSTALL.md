@@ -64,9 +64,13 @@ The signed APK for a version is attached to that version's GitHub release. There
 
 ## First launch
 
-1. Open Agentfold. If the bridge is down, Settings says so and offers **Start bridge**. That button only works when Termux is installed and the starter script is on `PATH` as `agentfold`.
+1. In the Ubuntu guest, run `scripts/install-host.sh`. That builds `agentfoldd`, installs the supervisor on port 8788, and copies the `agentfold` command into Termux when that bin directory is visible. Then open Agentfold and tap **Start bridge**. The first start waits while proot boots. It does not mean the phone cannot run the bridge.
 2. Local loopback accepts a missing token. For any other host, paste the token in Settings.
 3. Run `agent login` on the host if Settings says the agent is not signed in. Settings does not show the status text.
 4. Start a chat, set the working folder, and leave approval on **Ask** until you trust the folder.
 
 Practice mode (`-mock` or `AGENTFOLD_MOCK=1`) replies without a Cursor account. Use it for screenshots and for checking the UI.
+
+Practice mode is what Settings shows when the bridge was started with `-mock`. The capture is the same Release notes session used in the README, on a Fold. It is not a personal chat.
+
+<img src="screenshots/settings.png" alt="Settings in practice mode" width="480">

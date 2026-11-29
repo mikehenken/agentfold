@@ -13,7 +13,7 @@ cd apps/android
 ./gradlew :app:releaseApk
 ```
 
-Tag `v0.1.0` (matching `versionName`) and the release workflow builds that APK and attaches it to the GitHub release. The workflow needs four secrets, all from that same keystore: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. It refuses to publish an unsigned file. The next tag also publishes `dist/SHA256SUMS`. Bump `versionCode` by 1 for every APK you ship. Bump `versionName` when the public version changes.
+Tag `v0.1.1` (matching `versionName`) and the release workflow builds that APK and attaches it to the GitHub release. `v0.1.0` stays on the old commit. The workflow needs four secrets, all from that same keystore: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. It refuses to publish an unsigned file. The next tag also publishes `dist/SHA256SUMS`. Bump `versionCode` by 1 for every APK you ship. Bump `versionName` when the public version changes.
 
 The published `v0.1.0` file `agentfold-0.1.0.apk` hashes to `1d25918be237815f0321fb8569bc3eb6d93496ebc7aa46dd9247fffd7e45afac`.
 
@@ -27,7 +27,7 @@ The published `v0.1.0` file `agentfold-0.1.0.apk` hashes to `1d25918be237815f032
 
 ## Issues people will hit
 
-- **Bridge did not start.** Termux is missing, `allow-external-apps` is off, the starter script was wiped, or port 8787 is taken. The app probes 8788 and then 8787.
+- **Bridge did not come up.** Termux is missing, `allow-external-apps` is off, or `scripts/install-host.sh` was never run in the Ubuntu guest. The first proot start can take half a minute. The app probes 8788 and then 8787.
 - **Chat fails at once.** `agent login` was never run on the host, or `agent` is not on the bridge's `PATH`.
 - **Could not set model.** The CLI's printed slug is not always a legal ACP model id. The bridge splits the slug into a base model plus effort and fast. An agent process that started before that fix keeps the old error until it restarts. Old notes stay in the transcript.
 - **Terminal shows HTTP 404.** Shells live in the bridge's memory. After a restart the old tab id is gone. Open a new terminal.
@@ -63,7 +63,7 @@ What we can ship:
 
 ## Screenshots
 
-The public set is in [docs/screenshots](screenshots/) and embedded in the README. Those PNGs are Fold captures of one practice session titled "Release notes". Do not replace them with a photograph of a real session.
+The pictures sit next to the feature they show in the [README](../README.md) and in the [install guide](INSTALL.md). The files are listed in [docs/screenshots](screenshots/). They are Fold captures of one practice session titled "Release notes". Do not replace them with a photograph of a real chat.
 
 ## Docs to keep public
 
@@ -77,11 +77,11 @@ Already in this version:
 
 - export, archive, or delete a session from the session menu
 - add an SSH host from Settings
-- a signed APK on the `v0.1.0` release
+- a signed APK on each version tag. `v0.1.1` is the current one
 
 Still missing:
 
-- a `SHA256SUMS` file attached to the release. The `v0.1.0` hash is written above. The next tag's workflow attaches the file. `gh` is not logged in on the phone that cut this release, so the file was not uploaded onto `v0.1.0`.
+- a `SHA256SUMS` file on the old `v0.1.0` release. Its hash is written above. `v0.1.1` attaches that file from the workflow.
 
 Later, not blockers for a public repo:
 

@@ -3,7 +3,7 @@
 # Install agentfoldd on PATH, or set AGENTFOLDD to the binary.
 set -u
 bin="${AGENTFOLDD:-agentfoldd}"
-addr="${AGENTFOLD_ADDR:-127.0.0.1:8787}"
+addr="${AGENTFOLD_ADDR:-127.0.0.1:8788}"
 token_file="${AGENTFOLD_TOKEN_FILE:-$HOME/.config/agentfold/token}"
 while true; do
   "$bin" -addr "$addr" -token "$token_file"

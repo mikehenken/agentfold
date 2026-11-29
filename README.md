@@ -11,24 +11,6 @@ Android app  →  agentfoldd (127.0.0.1:8787)  →  agent acp
 
 The app also probes port 8788, for phones where 8787 is already taken.
 
-The shots below were taken on the Fold from one practice session titled “Release notes”: a two-line edit to `notes.md`, a permission prompt, files, a terminal, and a subagent. They are not a personal session.
-
-<p>
-  <img src="docs/screenshots/fold.png" alt="Chat beside the Files changed panel" width="720">
-</p>
-
-| Chat | Files changed | Sidebar |
-| --- | --- | --- |
-| <img src="docs/screenshots/chat.png" alt="Chat with a file edit" width="220"> | <img src="docs/screenshots/changes.png" alt="Files changed panel" width="220"> | <img src="docs/screenshots/sidebar.png" alt="Chat list with a subagent" width="220"> |
-
-| Permission | Files | Terminal |
-| --- | --- | --- |
-| <img src="docs/screenshots/permission.png" alt="Permission prompt" width="220"> | <img src="docs/screenshots/files.png" alt="Markdown preview" width="220"> | <img src="docs/screenshots/terminal.png" alt="In-session terminal" width="220"> |
-
-| Settings |
-| --- |
-| <img src="docs/screenshots/settings.png" alt="Settings in practice mode" width="220"> |
-
 ## Start here
 
 - [Install](docs/INSTALL.md) — Termux phone, or a desktop bridge
@@ -51,6 +33,70 @@ Package id: `dev.agentfold.app`. Launcher label: **Agentfold**. License: Apache-
 ## What works
 
 Local and SSH hosts, streaming chat, Agent / Plan / Ask, Ask / Run / Auto approval, tool cards, diffs, git status, file browse with syntax highlighting and markdown preview, in-session terminals, subagent sessions Cursor has saved, session resume, and notifications. Cloud Agents are not in this tree.
+
+### Chat list
+
+The chat list shows the Release notes session with a subagent named Notes.
+
+<p>
+  <img src="docs/screenshots/sidebar.png" alt="Chat list with a subagent named Notes" width="480">
+</p>
+
+### Practice chat
+
+In the practice chat, the user asked for a short release note, and the reply mentions notes.md.
+
+<p>
+  <img src="docs/screenshots/chat.png" alt="Practice chat whose reply mentions notes.md" width="480">
+</p>
+
+### Wide screen
+
+A wide screen puts the chat beside Files changed.
+
+<p>
+  <img src="docs/screenshots/fold.png" alt="Chat beside the Files changed panel" width="720">
+</p>
+
+### Notes diff
+
+The notes.md diff removed "Draft for later." and added two lines about the bridge and sign-in.
+
+<p>
+  <img src="docs/screenshots/changes.png" alt="notes.md diff with Draft for later removed" width="480">
+</p>
+
+### Permission
+
+The permission card "Write notes.md" offers Allow once, Always, and Reject.
+
+<p>
+  <img src="docs/screenshots/permission.png" alt="Permission card Write notes.md with Allow once, Always, and Reject" width="480">
+</p>
+
+### Markdown preview
+
+Files shows a markdown preview of notes.md.
+
+<p>
+  <img src="docs/screenshots/files.png" alt="Markdown preview of notes.md" width="480">
+</p>
+
+### Terminal
+
+An in-session terminal tab is named Terminal 1.
+
+<p>
+  <img src="docs/screenshots/terminal.png" alt="In-session terminal tab named Terminal 1" width="480">
+</p>
+
+### Settings
+
+Settings in practice mode shows Connected to 127.0.0.1:8799 and "Not affiliated with Cursor."
+
+<p>
+  <img src="docs/screenshots/settings.png" alt="Settings in practice mode, connected to 127.0.0.1:8799" width="480">
+</p>
 
 ## Older notes
 

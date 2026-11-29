@@ -96,6 +96,8 @@ class AppState(context: Context) {
     private var shellCols = 80
     private var shellRows = 24
     private var shellReviveAt = 0L
+    /** Set from the launch intent or a host the user just saved. Never fall through from it. */
+    private var explicitBaseUrl: String? = null
 
     init {
         loadComposer()
@@ -104,8 +106,10 @@ class AppState(context: Context) {
 
     fun client(): BridgeClient {
         val h = activeHost
+        val pinned = explicitBaseUrl?.trim()?.trimEnd('/')?.takeIf { it.isNotEmpty() }
+        val url = if (h.kind == "local" && pinned != null) pinned else h.baseUrl
         val tok = h.token.ifBlank { loadLocalToken() }
-        return BridgeClient(h.baseUrl, tok)
+        return BridgeClient(url, tok)
     }
 
     private fun loadLocalToken(): String {
@@ -125,15 +129,44 @@ class AppState(context: Context) {
     }
 
     fun setBridgeToken(token: String) {
+        storeToken(token)
+        val local = activeHost.copy(token = tokenCache)
+        if (local.id == "local") persistHost(local)
+        refresh()
+    }
+
+    /**
+     * Honor a launch extra before any refresh. An explicit baseUrl is the only
+     * URL connectLocal may use; a token with no baseUrl still discovers 8788 then 8787.
+     */
+    fun applyLaunchIntent(intent: Intent?) {
+        if (intent == null) return
+        val base = intent.getStringExtra("baseUrl")?.trim().orEmpty()
+        val tok = intent.getStringExtra("token")?.trim().orEmpty()
+        if (tok.isEmpty() && base.isEmpty()) return
+        if (tok.isNotEmpty()) storeToken(tok)
+        val explicit = base.isNotEmpty()
+        val url = if (explicit) {
+            val pinned = base.trimEnd('/')
+            explicitBaseUrl = pinned
+            pinned
+        } else {
+            "http://127.0.0.1:8788"
+        }
+        val local = HostProfile(
+            id = "local",
+            name = "This phone",
+            kind = "local",
+            baseUrl = url,
+            token = tok.ifBlank { if (activeHost.id == "local") activeHost.token else "" },
+        )
+        persistHost(local)
+        selectHost(local)
+    }
+
+    private fun storeToken(token: String) {
         tokenCache = token.trim()
         File(appContext.filesDir, "bridge_token").writeText(tokenCache)
-        val local = activeHost.copy(token = tokenCache)
-        if (local.id == "local") {
-            hosts.upsert(local)
-            activeHost = local
-            hostList = hosts.list()
-        }
-        refresh()
     }
 
     fun refresh() {
@@ -187,11 +220,11 @@ class AppState(context: Context) {
         connecting = true
         scope.launch {
             var url = withContext(Dispatchers.IO) { probeLocalBridge() }
-            if (url == null) {
+            if (url == null && explicitBaseUrl.isNullOrBlank()) {
                 error = "Starting the bridge…"
                 startBridge()
-                repeat(12) {
-                    delay(700)
+                repeat(45) {
+                    delay(1_000)
                     url = withContext(Dispatchers.IO) { probeLocalBridge() }
                     if (url != null) return@repeat
                 }
@@ -199,6 +232,11 @@ class AppState(context: Context) {
             connecting = false
             if (url == null) {
                 health = null
+                if (!explicitBaseUrl.isNullOrBlank()) {
+                    sessions = emptyList()
+                    archivedSessions = emptyList()
+                    currentSession = null
+                }
                 nextBridgeTry = System.currentTimeMillis() + 30_000
                 error = bridgeDownMessage()
                 return@launch
@@ -211,7 +249,7 @@ class AppState(context: Context) {
                 baseUrl = url,
                 token = activeHost.token.ifBlank { loadLocalToken() },
             )
-            upsertHost(local)
+            persistHost(local)
             selectHost(local)
             error = null
         }
@@ -222,37 +260,56 @@ class AppState(context: Context) {
             @Suppress("DEPRECATION")
             appContext.packageManager.getPackageInfo("com.termux", 0)
         }.isSuccess
+        startFailure?.let { return it }
         return if (!installed) {
             "Termux is not installed. Install it from F-Droid, not the Play Store."
         } else {
-            "The bridge on this phone did not start. In Termux, set allow-external-apps and run agent login."
+            "The bridge did not come up. In the Ubuntu guest, run scripts/install-host.sh. In Termux, set allow-external-apps to true and restart Termux."
         }
     }
+
+    private var startFailure: String? = null
 
     private fun startBridge() {
         val now = System.currentTimeMillis()
-        if (now - lastBridgeStart < 20_000) return
+        if (now - lastBridgeStart < 8_000) return
         lastBridgeStart = now
+        startFailure = null
+        val script = "export PATH=/data/data/com.termux/files/usr/bin:\$PATH; " +
+            "mkdir -p /data/data/com.termux/files/usr/tmp; " +
+            "if [ -x /data/data/com.termux/files/usr/bin/agentfold ]; then exec /data/data/com.termux/files/usr/bin/agentfold; fi; " +
+            "command -v proot-distro >/dev/null 2>&1 || exit 1; " +
+            "export AGENTFOLD_ADDR=127.0.0.1:8788; " +
+            "nohup proot-distro login ubuntu --shared-tmp -- /bin/sh -lc 'export AGENTFOLD_ADDR=127.0.0.1:8788; exec \"\$HOME/.local/bin/agentfoldd-supervise.sh\"' " +
+            ">/data/data/com.termux/files/usr/tmp/agentfoldd-outer.log 2>&1 &"
         val intent = Intent().apply {
             setClassName("com.termux", "com.termux.app.RunCommandService")
             action = "com.termux.RUN_COMMAND"
-            putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/agentfold")
-            putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf<String>())
+            putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/sh")
+            putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("-c", script))
             putExtra("com.termux.RUN_COMMAND_WORKDIR", "/data/data/com.termux/files/home")
             putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
         }
-        runCatching { appContext.startService(intent) }
+        val launched = runCatching { appContext.startService(intent) }
+        if (launched.isFailure) {
+            startFailure = "Termux blocked the start. Set allow-external-apps to true in ~/.termux/termux.properties and restart Termux."
+        }
     }
 
     private fun probeLocalBridge(): String? {
-        val urls = linkedSetOf<String>()
-        val saved = activeHost.baseUrl.trim()
-        if (saved.startsWith("http://127.0.0.1") || saved.startsWith("http://localhost")) {
-            urls.add(saved.trimEnd('/'))
-        }
-        urls.add("http://127.0.0.1:8788")
-        urls.add("http://127.0.0.1:8787")
         val token = activeHost.token.ifBlank { loadLocalToken() }
+        val urls = linkedSetOf<String>()
+        val only = explicitBaseUrl?.trim()?.trimEnd('/')?.takeIf { it.isNotEmpty() }
+        if (only != null) {
+            urls.add(only)
+        } else {
+            val saved = activeHost.baseUrl.trim()
+            if (saved.startsWith("http://127.0.0.1") || saved.startsWith("http://localhost")) {
+                urls.add(saved.trimEnd('/'))
+            }
+            urls.add("http://127.0.0.1:8788")
+            urls.add("http://127.0.0.1:8787")
+        }
         for (url in urls) {
             if (bridgeUp(url, token)) return url
             if (token.isNotEmpty() && bridgeUp(url, "")) return url
@@ -271,6 +328,14 @@ class AppState(context: Context) {
     }
 
     fun upsertHost(h: HostProfile) {
+        persistHost(h)
+        if (h.kind == "local") {
+            val url = h.baseUrl.trim().trimEnd('/')
+            if (url.isNotEmpty()) explicitBaseUrl = url
+        }
+    }
+
+    private fun persistHost(h: HostProfile) {
         hosts.upsert(h)
         hostList = hosts.list()
         if (h.id == activeHost.id) activeHost = h

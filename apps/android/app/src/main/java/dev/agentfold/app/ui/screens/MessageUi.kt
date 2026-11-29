@@ -453,7 +453,10 @@ private fun TranscriptList(session: SessionDetail?, state: AppState, modifier: M
                         PermOption("reject-once", "Reject"),
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 8.dp),
+                ) {
                     choices.forEach { choice ->
                         ActionChip(choice.name) { state.resolvePermission(p.id, choice.id) }
                     }
@@ -1401,6 +1404,7 @@ fun ChatComposer(
     onStop: () -> Unit,
     onSend: (String, String?) -> Unit,
     onSendNow: (String, String?) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     var field by remember(sessionId) {
@@ -1442,8 +1446,9 @@ fun ChatComposer(
         }
         else -> emptyList()
     }
+    val queuedScroll = rememberScrollState()
     Column(
-        Modifier
+        modifier
             .fillMaxWidth()
             .background(Af.chatBg)
             .imePadding()
@@ -1455,6 +1460,7 @@ fun ChatComposer(
             }
             Column(
                 Modifier
+                    .weight(1f, fill = false)
                     .fillMaxWidth()
                     .heightIn(max = 280.dp)
                     .padding(bottom = 8.dp)
@@ -1475,7 +1481,7 @@ fun ChatComposer(
                         }
                     },
                 )
-                LazyColumn {
+                LazyColumn(Modifier.weight(1f)) {
                     item {
                         ModelRow("Auto", "Default", sessionModel.isBlank() || sessionModel == "auto") {
                             onModel("auto")
@@ -1516,6 +1522,7 @@ fun ChatComposer(
                     composerFocus.requestFocus()
                 },
                 grouped = picker == "mcp",
+                modifier = Modifier.weight(1f, fill = false),
             )
         } else if (mention != null) {
             CatalogList(
@@ -1533,10 +1540,19 @@ fun ChatComposer(
                     composerFocus.requestFocus()
                 },
                 grouped = mention.kind == "mcp",
+                modifier = Modifier.weight(1f, fill = false),
             )
         }
         if (queued.isNotEmpty()) {
-            Column(Modifier.padding(bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(
+                Modifier
+                    .weight(1f, fill = false)
+                    .fillMaxWidth()
+                    .heightIn(max = 132.dp)
+                    .verticalScroll(queuedScroll)
+                    .padding(bottom = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 queued.forEachIndexed { index, item ->
                     Row(
                         Modifier
@@ -1687,23 +1703,30 @@ fun ChatComposer(
                     publish(text = "", atts = emptyList())
                     send(text.ifBlank { "See attached." }, json)
                 }
-                Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ComposerIcon(Icons.Outlined.Image, "Attach photo") {
-                        photoPicker.launch(
-                            androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                        )
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ComposerIcon(Icons.Outlined.Image, "Attach photo") {
+                            photoPicker.launch(
+                                androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                            )
+                        }
+                        ComposerIcon(Icons.Outlined.Description, "Attach file") { filePicker.launch(arrayOf("*/*")) }
+                        ComposerMark("/", "Skills", picker == "skill") {
+                            picker = if (picker == "skill") null else "skill"
+                        }
+                        ComposerMark("@", "Agents", picker == "subagent") {
+                            picker = if (picker == "subagent") null else "subagent"
+                        }
+                        ComposerMark("#", "MCP", picker == "mcp") {
+                            picker = if (picker == "mcp") null else "mcp"
+                        }
                     }
-                    ComposerIcon(Icons.Outlined.Description, "Attach file") { filePicker.launch(arrayOf("*/*")) }
-                    ComposerMark("/", "Skills", picker == "skill") {
-                        picker = if (picker == "skill") null else "skill"
-                    }
-                    ComposerMark("@", "Agents", picker == "subagent") {
-                        picker = if (picker == "subagent") null else "subagent"
-                    }
-                    ComposerMark("#", "MCP", picker == "mcp") {
-                        picker = if (picker == "mcp") null else "mcp"
-                    }
-                    Spacer(Modifier.weight(1f))
                     if (running) {
                         IconButton(onClick = onStop, modifier = Modifier.size(40.dp).semantics { contentDescription = "Stop agent" }) {
                             Icon(Icons.Default.Stop, contentDescription = null, tint = Af.chatText, modifier = Modifier.size(20.dp))
@@ -1848,9 +1871,10 @@ private fun CatalogList(
     items: List<CatalogItem>,
     onPick: (CatalogItem) -> Unit,
     grouped: Boolean,
+    modifier: Modifier = Modifier,
 ) {
     Column(
-        Modifier
+        modifier
             .fillMaxWidth()
             .heightIn(max = 260.dp)
             .padding(bottom = 8.dp)
@@ -1867,7 +1891,7 @@ private fun CatalogList(
             )
             return@Column
         }
-        LazyColumn {
+        LazyColumn(Modifier.weight(1f)) {
             items(items.size, key = { i -> "${items[i].kind}-${items[i].server}-${items[i].name}-$i" }) { i ->
                 val item = items[i]
                 if (grouped && item.kind == "mcp" && (i == 0 || items[i - 1].server != item.server)) {

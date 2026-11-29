@@ -1,6 +1,6 @@
 # Screenshots
 
-Taken on a Galaxy Z Fold from one practice session. The session title is “Release notes”. It has a two-line edit to `notes.md`, a permission prompt, one subagent, the file preview, and a terminal tab. Nothing here is a personal chat.
+These files are woven into the [README](../../README.md) and the [install guide](../INSTALL.md) beside the feature they show. This page is only the file list.
 
 | File | Screen |
 | --- | --- |

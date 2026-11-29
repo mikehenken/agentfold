@@ -255,7 +255,10 @@ fun SessionSidebar(
                     .semantics { contentDescription = "Connect" },
             )
         }
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             val open = state.sessions.firstOrNull { it.id == selectedId }
             val reviewLabel = when {
                 open == null || open.changes == 0 -> "Files"
@@ -720,50 +723,55 @@ private fun ChatColumn(
                 }
             }
         }
-        ChatTranscript(sess, state, Modifier.weight(1f))
-        if (sess?.status == "dropped") {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Af.chromeSurface)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    "Connection dropped",
-                    color = Af.chatText,
-                    modifier = Modifier.weight(1f),
+        Column(Modifier.weight(1f).fillMaxWidth()) {
+            ChatTranscript(sess, state, Modifier.weight(1f))
+            Column(Modifier.fillMaxWidth()) {
+                if (sess?.status == "dropped") {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Af.chromeSurface)
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "Connection dropped",
+                            color = Af.chatText,
+                            modifier = Modifier.weight(1f),
+                        )
+                        ActionChip("Resume") { state.resumeDropped() }
+                    }
+                }
+                val draft = state.draftFor(sess?.id.orEmpty())
+                ChatComposer(
+                    sessionId = sess?.id.orEmpty(),
+                    draft = draft,
+                    onDraft = { state.setDraft(sess?.id.orEmpty(), it) },
+                    running = sess?.status == "running" || sess?.status == "needs_you",
+                    queued = state.queueFor(sess?.id.orEmpty()),
+                    onRemoveQueued = { state.removeQueued(sess?.id.orEmpty(), it) },
+                    onSendQueued = { state.sendQueuedNow(it) },
+                    skills = state.skills,
+                    subagents = state.subagents,
+                    mcp = state.mcp,
+                    sessionMode = sess?.mode ?: draft.mode,
+                    sessionModel = sess?.model.orEmpty(),
+                    sessionApproval = sess?.approval.orEmpty(),
+                    sessionMultitask = sess?.multitask == true,
+                    models = state.models,
+                    onMode = { state.setControls(mode = it) },
+                    onModel = { state.setControls(model = it) },
+                    onApproval = { state.setControls(approval = it) },
+                    onMultitask = { state.setMultitask(!(sess?.multitask ?: false)) },
+                    onStop = { state.cancelSession() },
+                    onSend = { text, json -> state.sendPrompt(text, json, false) },
+                    onSendNow = { text, json -> state.sendPrompt(text, json, true) },
+                    modifier = Modifier.weight(1f, fill = false),
                 )
-                ActionChip("Resume") { state.resumeDropped() }
             }
         }
-        val draft = state.draftFor(sess?.id.orEmpty())
-        ChatComposer(
-            sessionId = sess?.id.orEmpty(),
-            draft = draft,
-            onDraft = { state.setDraft(sess?.id.orEmpty(), it) },
-            running = sess?.status == "running" || sess?.status == "needs_you",
-            queued = state.queueFor(sess?.id.orEmpty()),
-            onRemoveQueued = { state.removeQueued(sess?.id.orEmpty(), it) },
-            onSendQueued = { state.sendQueuedNow(it) },
-            skills = state.skills,
-            subagents = state.subagents,
-            mcp = state.mcp,
-            sessionMode = sess?.mode ?: draft.mode,
-            sessionModel = sess?.model.orEmpty(),
-            sessionApproval = sess?.approval.orEmpty(),
-            sessionMultitask = sess?.multitask == true,
-            models = state.models,
-            onMode = { state.setControls(mode = it) },
-            onModel = { state.setControls(model = it) },
-            onApproval = { state.setControls(approval = it) },
-            onMultitask = { state.setMultitask(!(sess?.multitask ?: false)) },
-            onStop = { state.cancelSession() },
-            onSend = { text, json -> state.sendPrompt(text, json, false) },
-            onSendNow = { text, json -> state.sendPrompt(text, json, true) },
-        )
     }
     if (worktreeOpen) {
         Dialog(onDismissRequest = { worktreeOpen = false }) {
@@ -1371,7 +1379,7 @@ private fun SetupSteps() {
             modifier = Modifier.padding(top = 6.dp),
         )
         Text(
-            "Install the bridge in the Ubuntu guest and run agent login there. A token is only required when the bridge is on another machine.",
+            "In the Ubuntu guest, run scripts/install-host.sh, then agent login. Start bridge then opens that guest. A token is only required when the bridge is on another machine.",
             color = Af.chatMuted,
             fontSize = 14.sp,
             modifier = Modifier.padding(top = 6.dp),

@@ -1,0 +1,20 @@
+#!/data/data/com.termux/files/usr/bin/sh
+# Start the bridge inside Ubuntu when the Android app asks.
+# Never prints the token.
+set -u
+mkdir -p /data/data/com.termux/files/usr/tmp
+exec >>/data/data/com.termux/files/usr/tmp/agentfold-start.log 2>&1
+echo "---- $(date) ----"
+if sh -c 'echo >/dev/tcp/127.0.0.1/8788' 2>/dev/null || sh -c 'echo >/dev/tcp/127.0.0.1/8787' 2>/dev/null; then
+  echo already-up
+  exit 0
+fi
+if ! command -v proot-distro >/dev/null 2>&1; then
+  echo "proot-distro missing"
+  exit 1
+fi
+export AGENTFOLD_ADDR="${AGENTFOLD_ADDR:-127.0.0.1:8788}"
+nohup proot-distro login ubuntu --shared-tmp -- /bin/sh -lc \
+  'export AGENTFOLD_ADDR="'"$AGENTFOLD_ADDR"'"; exec "$HOME/.local/bin/agentfoldd-supervise.sh"' \
+  >>/data/data/com.termux/files/usr/tmp/agentfoldd-outer.log 2>&1 &
+echo "launched $!"
